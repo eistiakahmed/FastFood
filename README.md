@@ -1,101 +1,124 @@
-# FoodNest Backend
+# FoodNest Backend API
 
-Online Food Delivery Platform backend built with Node.js, TypeScript, Express.js, PostgreSQL, Prisma ORM, Redis, and Socket.IO.
+Production-grade Online Food Delivery Platform backend built with **Node.js**, **TypeScript**, **Express.js**, **PostgreSQL**, **Prisma ORM**, **Redis**, and **Socket.IO**.
 
-## Quick Start
+---
 
-1. Copy environment variables:
+## Tech Stack
+
+- **Runtime & Language**: Node.js 20+ (LTS), TypeScript (`strict: true`), `pnpm` workspaces
+- **Framework**: Express.js, Zod validation, Helmet, CORS, `express-rate-limit` (Redis-backed)
+- **Database**: PostgreSQL 16 + Prisma ORM (multi-file schema in `prisma/schema/`, SQL `CHECK` constraints)
+- **Caching & State**: Redis 7 (O(1) versioned catalog cache, `singleFlight` stampede protection, auth cache, refresh token rotation, `Idempotency-Key` checkout lock, distributed payment lock)
+- **Real-Time**: Socket.IO with `@socket.io/redis-adapter`, `connectionStateRecovery`, and JWT handshake auth
+- **Payments & Media**: bKash Tokenized Checkout (`grant`/`refresh`/`create`/`execute`/`query` + callback) & COD, Multer + Cloudinary image upload
+- **Observability**: `X-Request-Id` correlation, Winston + Morgan logging, Prometheus `/metrics`, optional Sentry error tracking, `/health` readiness probe
+- **Infrastructure**: Docker, multi-replica Compose (`api-1`, `api-2`, one-shot `migrate`), Nginx sticky reverse proxy (`ip_hash` + WebSocket support)
+
+---
+
+## Project Structure
+
+```text
+├── infra/
+│   ├── docker/
+│   │   ├── Dockerfile
+│   │   └── docker-compose.yml
+│   └── nginx/
+│       └── nginx.conf
+├── packages/
+│   └── shared/                 # @foodnest/shared (ApiError, pricing utilities)
+├── prisma/
+│   ├── schema/                 # base.prisma, enums.prisma, user.prisma, restaurant.prisma, order.prisma
+│   ├── migrations/
+│   └── seed.ts
+└── src/
+    ├── app.ts                  # Express app, security middleware, /health, /metrics, /api-docs
+    ├── server.ts               # HTTP server + Socket.IO + graceful shutdown
+    ├── config/                 # env.ts, db.ts, redis.ts, logger.ts, metrics.ts, sentry.ts, swagger.ts
+    ├── constants/              # roles.ts, orderStatus.ts
+    ├── controllers/            # Thin HTTP adapters
+    ├── middlewares/            # auth.ts, role.ts, validate.ts, rateLimit.ts, requestId.ts, errorHandler.ts
+    ├── repositories/           # Prisma queries & ACID transactions
+    ├── routes/                 # /api/v1/* route definitions
+    ├── services/               # Business logic, caching, bKash & Cloudinary integrations
+    ├── sockets/                # Socket.IO server & room-targeted event emitters
+    ├── utils/                  # ApiError, asyncHandler, cache, jwt, pricing, duration
+    └── validators/             # Zod schemas
+```
+
+---
+
+## Quick Start (Local Development)
+
+1. **Copy environment variables**:
    ```bash
    cp .env.example .env
    ```
-2. Start PostgreSQL and Redis:
+2. **Start PostgreSQL & Redis via Docker**:
    ```bash
    pnpm infra:up
    ```
-3. Install dependencies, run migrations, and start the server:
+3. **Install dependencies, generate Prisma client, migrate & seed**:
    ```bash
    pnpm install
    pnpm prisma:generate
-   pnpm prisma:migrate   # creates tables via the baseline migration
+   pnpm prisma:migrate
+   pnpm prisma:seed
+   ```
+4. **Run the development server**:
+   ```bash
    pnpm dev
    ```
-4. Verify health:
-   ```bash
-   curl http://localhost:5000/health
-   ```
+5. **Verify**:
+   - Health: `GET http://localhost:5000/health`
+   - Swagger UI (non-production): `http://localhost:5000/api-docs`
+   - Prometheus Metrics: `GET http://localhost:5000/metrics`
 
-## Scripts
-
-| Script | What it does |
-| --- | --- |
-| `pnpm dev` | Development server with `tsx watch` |
-| `pnpm build` | Compile `@foodnest/shared`, then the app to `dist/` |
-| `pnpm start` | Run the compiled server (`node dist/server.js`) |
-| `pnpm typecheck` | `tsc --noEmit` across the workspace |
-| `pnpm lint` | ESLint across `src/` and `tests/` |
-| `pnpm test` | Unit/slice suite — **no database or redis required** (fully mocked) |
-| `pnpm test:integration` | Integration suite — **requires running Postgres + Redis** (`pnpm infra:up`) |
-| `pnpm infra:up` | Start Postgres + Redis containers (dev profile) |
-| `pnpm infra:down` | Stop them |
-| `pnpm infra:app:up` | Full production stack: Postgres, Redis, one-shot `migrate`, **api-1 + api-2 replicas behind nginx** |
-| `pnpm infra:app:down` | Stop the full stack |
-| `pnpm prisma:generate` / `prisma:migrate` / `prisma:seed` | Prisma workflows |
-
-## Environment Variables
-
-See [.env.example](.env.example) for the full annotated list. Everything is validated at boot by a zod schema (`src/config/env.ts`) — the process refuses to start with a clear error if anything is missing or malformed. `REDIS_PASSWORD` is **required** (the compose Redis enforces auth). `HTTP_PORT` selects the nginx entry point for the full stack.
-
-## Architecture
-
+### Multi-Replica Production Stack (Docker + Nginx)
+```bash
+pnpm infra:app:up
 ```
-routes → middlewares (helmet, CORS, rate-limit, zod validate, auth, RBAC)
-       → controllers (thin; asyncHandler wraps every handler)
-       → services (business rules, authorization scoping, state machines)
-       → repositories (the ONLY layer that touches Prisma)
-```
+Runs `postgres`, `redis`, one-shot `migrate`, `api-1`, `api-2`, and `nginx` (on `HTTP_PORT`, default `8080`).
 
-- **Postgres + Prisma** — multi-file schema in `prisma/schema/`, migrations in `prisma/schema/migrations` (this is the folder Prisma resolves for a multi-file schema setup). Money is `Decimal`; status changes use compare-and-swap updates and row locks for concurrency safety.
-- **Redis** — three roles: response cache (SCAN-based invalidation, graceful degradation when Redis is down), refresh-token whitelist (rotation with reuse detection), and the distributed rate-limit store.
-- **Socket.IO** — JWT-authenticated handshake with a per-connection blocked-user check; rooms `user:<id>`, `owner:<id>`, `riders:online`; the **Redis adapter** fans room events out to every API replica.
-- **`@foodnest/shared`** — workspace package holding the `ApiError` contract and the single pricing implementation used by cart, coupon, and order paths.
+---
 
-API docs (dev only): `http://localhost:5000/api-docs` — the OpenAPI spec and Swagger UI are never mounted when `NODE_ENV=production`.
+## Available Scripts
 
-## Testing
+| Script | Purpose |
+|---|---|
+| `pnpm dev` | Start dev server with `tsx watch` |
+| `pnpm build` | Build `@foodnest/shared` and compile `src/` to `dist/` |
+| `pnpm start` | Run compiled `dist/server.js` |
+| `pnpm typecheck` | Build `@foodnest/shared` and run `tsc --noEmit` |
+| `pnpm lint` | Run ESLint across `src/` |
+| `pnpm format` | Format TypeScript files with Prettier |
+| `pnpm infra:up` / `infra:down` | Start/stop local Postgres & Redis containers |
+| `pnpm infra:app:up` / `infra:app:down` | Start/stop full multi-replica Nginx + API stack |
+| `pnpm prisma:generate` | Generate Prisma Client |
+| `pnpm prisma:migrate` | Run Prisma migrations |
+| `pnpm prisma:seed` | Run idempotent database seed |
 
-- `pnpm test` — fast, hermetic: real Express stack via supertest, repositories and Redis mocked. Covers RBAC, validators, error envelopes, token rotation/replay, cache behavior, socket auth.
-- `pnpm test:integration` — no mocks: full flows and **concurrency races** (duplicate cart placement, double payment confirm, rider double-accept) against real Postgres + Redis. This is the suite that exercises `prisma migrate deploy`'s schema and the transaction/locking code paths.
-- CI runs both: the `verify` job runs the hermetic suite; the `integration` job boots Postgres/Redis service containers, runs `migrate deploy` + seed, then the integration suite.
+---
 
-## Deployment
+## API Overview (`/api/v1`)
 
-`pnpm infra:app:up` builds the image (multi-stage, non-root, with a `/health` HEALTHCHECK) and boots:
+- **Auth & Users**: `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /users/me`, `PATCH /users/me`
+- **Addresses**: `POST /addresses`, `GET /addresses`
+- **Catalog & Uploads**: `GET/POST /categories`, `GET/POST /restaurants`, `GET/PATCH /restaurants/:id`, `GET /restaurants/:id/menu`, `POST /restaurants/:id/menu-items`, `PATCH/DELETE /menu-items/:id`, `POST /uploads`
+- **Cart**: `GET /cart`, `POST /cart/items`, `PATCH/DELETE /cart/items/:id`
+- **Orders, Coupons & Payments**: `POST /orders` (supports `Idempotency-Key`), `GET /orders`, `GET /orders/:id`, `PATCH /orders/:id/status`, `POST /orders/:id/payment`, `GET /payments/bkash/callback`, `POST /coupons`, `POST /coupons/validate`
+- **Delivery & Riders**: `GET /deliveries/available`, `POST /deliveries/:orderId/accept`, `PATCH /deliveries/:id/status`, `PATCH /riders/me/availability`
+- **Reviews & Admin**: `POST /orders/:id/reviews`, `GET /restaurants/:id/reviews`, `GET /admin/orders`, `PATCH /admin/users/:id/status`, `PATCH /admin/restaurants/:id/approve`
+- **System**: `GET /health`, `GET /api/v1/health`, `GET /metrics`
 
-```
-nginx (HTTP_PORT) ──ip_hash──▶ api-1 ──┐
-                    └────────▶ api-2 ──┼──▶ Postgres
-        one-shot `migrate` container──┘   Redis (cache, tokens, rate-limit,
-                                          socket.io pub/sub)
-```
+---
 
-- The `migrate` container runs `prisma migrate deploy` exactly once; replicas gate on its successful exit — two booting replicas can never race migrations.
-- `app.set('trust proxy', 1)` matches the single nginx hop, so rate limiting keys on the real client IP behind `X-Forwarded-For`.
+## Real-Time Events (Socket.IO)
 
-### Horizontal scaling
-
-The API replicas are **stateless** — all shared state lives in Redis (cache, refresh tokens, rate limits, socket.io pub/sub via `@socket.io/redis-adapter`). To add a replica:
-
-1. In `infra/docker/docker-compose.yml`, add:
-   ```yaml
-   api-3:
-     <<: *api-base
-   ```
-2. In `infra/nginx/nginx.conf`, add `server api-3:5000;` to the `upstream foodnest_api` block.
-
-`ip_hash` keeps a client on one replica (required by Socket.IO's long-polling fallback; websocket-only clients work on any replica). Room events broadcast across all replicas through the Redis adapter.
-
-## Documentation
-
-- [Complete System Design](docs/FastFood-Backend-Complete-Design.md)
-- [Phase 1: Setup Specification](docs/features/phase-1-setup.md)
-- Feature specs for each phase live in [docs/features/](docs/features/)
+Authenticate via `auth: { token: "<accessToken>" }` or `Authorization: Bearer <accessToken>`:
+- `order:new` → Restaurant owner room (`owner:<ownerId>`)
+- `order:status` → Customer room (`user:<customerId>`)
+- `delivery:available` → Available riders (`riders:online`)
+- `delivery:status` → Customer & restaurant owner rooms
+- `rider:location` → Customer room (throttled & verified against active delivery)
