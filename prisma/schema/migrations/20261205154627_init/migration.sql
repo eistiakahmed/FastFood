@@ -1,3 +1,6 @@
+-- CreateSchema
+CREATE SCHEMA IF NOT EXISTS "public";
+
 -- CreateEnum
 CREATE TYPE "UserRole" AS ENUM ('customer', 'owner', 'rider', 'admin');
 
@@ -65,6 +68,7 @@ CREATE TABLE "orders" (
     "discount" DECIMAL(10,2) NOT NULL DEFAULT 0,
     "total" DECIMAL(10,2) NOT NULL,
     "placed_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "orders_pkey" PRIMARY KEY ("id")
 );
@@ -214,10 +218,25 @@ CREATE INDEX "orders_customer_id_status_idx" ON "orders"("customer_id", "status"
 CREATE INDEX "orders_restaurant_id_status_idx" ON "orders"("restaurant_id", "status");
 
 -- CreateIndex
+CREATE INDEX "orders_placed_at_idx" ON "orders"("placed_at");
+
+-- CreateIndex
+CREATE INDEX "orders_coupon_id_idx" ON "orders"("coupon_id");
+
+-- CreateIndex
 CREATE INDEX "order_items_order_id_idx" ON "order_items"("order_id");
 
 -- CreateIndex
+CREATE INDEX "order_items_menu_item_id_idx" ON "order_items"("menu_item_id");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "payments_order_id_key" ON "payments"("order_id");
+
+-- CreateIndex
+CREATE INDEX "payments_transaction_id_idx" ON "payments"("transaction_id");
+
+-- CreateIndex
+CREATE INDEX "payments_status_idx" ON "payments"("status");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "deliveries_order_id_key" ON "deliveries"("order_id");
@@ -226,10 +245,16 @@ CREATE UNIQUE INDEX "deliveries_order_id_key" ON "deliveries"("order_id");
 CREATE INDEX "deliveries_rider_id_idx" ON "deliveries"("rider_id");
 
 -- CreateIndex
+CREATE INDEX "deliveries_status_idx" ON "deliveries"("status");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "reviews_order_id_key" ON "reviews"("order_id");
 
 -- CreateIndex
 CREATE INDEX "reviews_restaurant_id_idx" ON "reviews"("restaurant_id");
+
+-- CreateIndex
+CREATE INDEX "reviews_customer_id_idx" ON "reviews"("customer_id");
 
 -- CreateIndex
 CREATE INDEX "restaurants_lat_lng_idx" ON "restaurants"("lat", "lng");
@@ -251,6 +276,12 @@ CREATE UNIQUE INDEX "users_email_key" ON "users"("email");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "users_phone_key" ON "users"("phone");
+
+-- CreateIndex
+CREATE INDEX "users_role_idx" ON "users"("role");
+
+-- CreateIndex
+CREATE INDEX "users_status_idx" ON "users"("status");
 
 -- CreateIndex
 CREATE INDEX "addresses_user_id_idx" ON "addresses"("user_id");
@@ -320,3 +351,12 @@ ALTER TABLE "addresses" ADD CONSTRAINT "addresses_user_id_fkey" FOREIGN KEY ("us
 
 -- AddForeignKey
 ALTER TABLE "rider_profiles" ADD CONSTRAINT "rider_profiles_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+
+-- Production-grade DB CHECK constraints
+ALTER TABLE "reviews" ADD CONSTRAINT "chk_reviews_rating" CHECK ("rating" >= 1 AND "rating" <= 5);
+ALTER TABLE "menu_items" ADD CONSTRAINT "chk_menu_items_price" CHECK ("price" > 0);
+ALTER TABLE "cart_items" ADD CONSTRAINT "chk_cart_items_quantity" CHECK ("quantity" >= 1);
+ALTER TABLE "order_items" ADD CONSTRAINT "chk_order_items_quantity" CHECK ("quantity" >= 1);
+ALTER TABLE "orders" ADD CONSTRAINT "chk_orders_total" CHECK ("total" >= 0);
+ALTER TABLE "coupons" ADD CONSTRAINT "chk_coupons_used_count" CHECK ("used_count" >= 0);

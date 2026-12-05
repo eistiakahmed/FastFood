@@ -16,6 +16,8 @@ model User {
   deliveries   Delivery[]
   reviews      Review[]
 
+  @@index([role])
+  @@index([status])
   @@map("users")
 }
 

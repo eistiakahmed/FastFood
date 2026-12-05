@@ -2,6 +2,10 @@ import 'dotenv/config';
 import bcrypt from 'bcrypt';
 import { PrismaClient, DiscountType, UserRole } from '@prisma/client';
 
+if (process.env.NODE_ENV === 'production') {
+  throw new Error('Refusing to seed a production database');
+}
+
 const prisma = new PrismaClient();
 const SALT_ROUNDS = Number(process.env.BCRYPT_SALT_ROUNDS ?? 10);
 
