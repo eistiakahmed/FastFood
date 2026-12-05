@@ -7,7 +7,7 @@
     "dev": "tsx watch src/server.ts",
     "build": "pnpm --filter @foodnest/shared build && tsc",
     "start": "node dist/server.js",
-    "typecheck": "pnpm --filter @foodnest/shared typecheck && tsc --noEmit",
+    "typecheck": "pnpm --filter @foodnest/shared build && tsc --noEmit",
     "lint": "eslint src tests",
     "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.ts\"",
     "test": "jest --runInBand",

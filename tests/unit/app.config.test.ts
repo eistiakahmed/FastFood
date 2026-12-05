@@ -7,6 +7,11 @@ process.env.REDIS_URL = 'redis://localhost:6380';
 process.env.JWT_ACCESS_SECRET = 'test_access_secret_min_16';
 process.env.JWT_REFRESH_SECRET = 'test_refresh_secret_min_16';
 
+jest.mock('../../src/middlewares/rateLimit', () => ({
+  authLimiter: (_req: unknown, _res: unknown, next: () => void) => next(),
+  apiLimiter: (_req: unknown, _res: unknown, next: () => void) => next(),
+}));
+
 import app from '../../src/app';
 
 describe('App deployment configuration', () => {
