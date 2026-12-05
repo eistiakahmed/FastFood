@@ -281,4 +281,51 @@ describe('Phase 4: Catalog & Redis Caching', () => {
     expect(mockMenuRepo.softDelete).toHaveBeenCalledWith(ITEM_ID);
     expect(mockCache.has(`restaurant:${REST_ID}:menu`)).toBe(false);
   });
+
+  test('GET /api/v1/restaurants/:id/menu bypasses public cache for owner so unavailable items appear', async () => {
+    const ownerToken = signAccessToken('owner-1', UserRole.owner);
+    mockUserRepo.findAuthStateById.mockResolvedValue({
+      id: 'owner-1',
+      role: UserRole.owner,
+      status: UserStatus.active,
+    });
+    mockRestRepo.findById.mockResolvedValue({
+      id: REST_ID,
+      ownerId: 'owner-1',
+      name: 'Kacchi Bhai',
+      description: null,
+      address: 'Dhanmondi',
+      lat: null,
+      lng: null,
+      openingTime: null,
+      closingTime: null,
+      isOpen: true,
+      isApproved: true,
+      ratingAvg: new Prisma.Decimal(4.5),
+      deletedAt: null,
+    });
+    mockCache.set(`restaurant:${REST_ID}:menu`, '[]');
+    mockMenuRepo.findByRestaurant.mockResolvedValue([
+      {
+        id: ITEM_ID,
+        restaurantId: REST_ID,
+        categoryId: CAT_ID,
+        name: 'Sold Out Special',
+        description: null,
+        price: new Prisma.Decimal(400),
+        isAvailable: false,
+        imageUrl: null,
+        deletedAt: null,
+        category: { id: CAT_ID, name: 'Biryani' },
+      },
+    ]);
+
+    const res = await request(app)
+      .get(`/api/v1/restaurants/${REST_ID}/menu`)
+      .set('Authorization', `Bearer ${ownerToken}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(1);
+    expect(res.body.data[0].items[0].isAvailable).toBe(false);
+  });
 });

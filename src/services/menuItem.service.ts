@@ -35,15 +35,18 @@ export const menuItemService = {
       throw new ApiError(404, 'Restaurant not found');
     }
 
+    const isOwner = restaurant.ownerId === requester.id;
     const cacheKey = `restaurant:${restaurantId}:menu`;
-    const cached = await getCache<MenuCategoryGroup[]>(cacheKey);
-    if (cached) return cached;
+    if (!isOwner) {
+      const cached = await getCache<MenuCategoryGroup[]>(cacheKey);
+      if (cached) return cached;
+    }
 
     const items = await menuItemRepository.findByRestaurant(restaurantId);
     const grouped = new Map<string, MenuCategoryGroup>();
 
     for (const item of items) {
-      if (!item.isAvailable && restaurant.ownerId !== requester.id) continue;
+      if (!item.isAvailable && !isOwner) continue;
       let group = grouped.get(item.category.id);
       if (!group) {
         group = {
