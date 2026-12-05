@@ -68,7 +68,7 @@
       "name": "Auth & Users",
       "item": [
         {
-          "name": "Register",
+          "name": "Register (Customer)",
           "event": [
             {
               "listen": "test",
@@ -94,7 +94,59 @@
           }
         },
         {
-          "name": "Login",
+          "name": "Register (Restaurant Owner)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res?.data?.accessToken) pm.collectionVariables.set('accessToken', res.data.accessToken);",
+                  "if (res?.data?.refreshToken) pm.collectionVariables.set('refreshToken', res.data.refreshToken);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Karim Owner\",\n  \"email\": \"newowner@example.com\",\n  \"phone\": \"01712345679\",\n  \"password\": \"Strong@123\",\n  \"role\": \"owner\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/auth/register", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "register"] }
+          }
+        },
+        {
+          "name": "Register (Rider)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res?.data?.accessToken) pm.collectionVariables.set('accessToken', res.data.accessToken);",
+                  "if (res?.data?.refreshToken) pm.collectionVariables.set('refreshToken', res.data.refreshToken);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sajib Rider\",\n  \"email\": \"newrider@example.com\",\n  \"phone\": \"01712345680\",\n  \"password\": \"Strong@123\",\n  \"role\": \"rider\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/auth/register", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "register"] }
+          }
+        },
+        {
+          "name": "Login (Customer)",
           "event": [
             {
               "listen": "test",
@@ -115,6 +167,84 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"customer@foodnest.example\",\n  \"password\": \"FoodNest@123\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "login"] }
+          }
+        },
+        {
+          "name": "Login (Restaurant Owner)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res?.data?.accessToken) pm.collectionVariables.set('accessToken', res.data.accessToken);",
+                  "if (res?.data?.refreshToken) pm.collectionVariables.set('refreshToken', res.data.refreshToken);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"owner@foodnest.example\",\n  \"password\": \"FoodNest@123\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "login"] }
+          }
+        },
+        {
+          "name": "Login (Rider)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res?.data?.accessToken) pm.collectionVariables.set('accessToken', res.data.accessToken);",
+                  "if (res?.data?.refreshToken) pm.collectionVariables.set('refreshToken', res.data.refreshToken);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"rider@foodnest.example\",\n  \"password\": \"FoodNest@123\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "login"] }
+          }
+        },
+        {
+          "name": "Login (Admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res?.data?.accessToken) pm.collectionVariables.set('accessToken', res.data.accessToken);",
+                  "if (res?.data?.refreshToken) pm.collectionVariables.set('refreshToken', res.data.refreshToken);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@foodnest.example\",\n  \"password\": \"FoodNest@123\"\n}"
             },
             "url": { "raw": "{{baseUrl}}/api/v1/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "login"] }
           }
