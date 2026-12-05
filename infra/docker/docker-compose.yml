@@ -49,7 +49,7 @@ services:
     env_file:
       - ../../.env
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-foodnest}:${POSTGRES_PASSWORD:-foodnest_pass}@postgres:5432/${POSTGRES_DB:-foodnest}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-foodnest}:${POSTGRES_PASSWORD:-foodnest_pass}@postgres:5432/${POSTGRES_DB:-foodnest}?connection_limit=${DB_POOL_LIMIT:-10}
     depends_on:
       postgres:
         condition: service_healthy
@@ -67,7 +67,7 @@ services:
       - ../../.env
     environment:
       NODE_ENV: production
-      DATABASE_URL: postgresql://${POSTGRES_USER:-foodnest}:${POSTGRES_PASSWORD:-foodnest_pass}@postgres:5432/${POSTGRES_DB:-foodnest}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-foodnest}:${POSTGRES_PASSWORD:-foodnest_pass}@postgres:5432/${POSTGRES_DB:-foodnest}?connection_limit=${DB_POOL_LIMIT:-10}
       REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set in .env}@redis:6379
     depends_on:
       postgres:
