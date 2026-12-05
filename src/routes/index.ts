@@ -3,8 +3,10 @@ import addressRoutes from './address.routes';
 import authRoutes from './auth.routes';
 import cartRoutes from './cart.routes';
 import categoryRoutes from './category.routes';
+import couponRoutes from './coupon.routes';
 import healthRoutes from './health.routes';
 import menuItemRoutes from './menuItem.routes';
+import orderRoutes from './order.routes';
 import restaurantRoutes from './restaurant.routes';
 import userRoutes from './user.routes';
 
@@ -18,5 +20,7 @@ router.use('/categories', categoryRoutes);
 router.use('/restaurants', restaurantRoutes);
 router.use('/menu-items', menuItemRoutes);
 router.use('/cart', cartRoutes);
+router.use('/orders', orderRoutes);
+router.use('/coupons', couponRoutes);
 
 export default router;

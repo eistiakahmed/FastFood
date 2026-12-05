@@ -1,3 +1,5 @@
+import { DiscountType } from '@prisma/client';
+
 export interface PricedItem {
   unitPrice: number;
   quantity: number;
@@ -12,6 +14,18 @@ export interface PriceSummary {
 
 export function roundMoney(value: number): number {
   return Math.round(value * 100) / 100;
+}
+
+export function calculateCouponDiscount(
+  subtotal: number,
+  discountType: DiscountType,
+  discountValue: number
+): number {
+  if (subtotal <= 0 || discountValue <= 0) return 0;
+  if (discountType === DiscountType.percentage) {
+    return roundMoney(Math.min(subtotal, (subtotal * discountValue) / 100));
+  }
+  return roundMoney(Math.min(subtotal, discountValue));
 }
 
 export function calculatePriceSummary(
