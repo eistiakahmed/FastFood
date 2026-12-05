@@ -7,6 +7,7 @@ process.env.JWT_ACCESS_SECRET = 'test_access_secret_min_16';
 process.env.JWT_REFRESH_SECRET = 'test_refresh_secret_min_16';
 
 jest.mock('../../src/config/redis', () => ({
+  ensureRedisConnected: jest.fn(async () => true),
   redis: { status: 'ready', connect: jest.fn() },
   checkRedisHealth: jest.fn(async () => 'up'),
   disconnectRedis: jest.fn(),

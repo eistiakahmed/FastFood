@@ -1,21 +1,22 @@
 import bcrypt from 'bcrypt';
 import { Prisma, UserRole, UserStatus } from '@prisma/client';
 import { env } from '../config/env';
-import { redis } from '../config/redis';
+import { redis, ensureRedisConnected } from '../config/redis';
 import { userRepository, type PublicUser } from '../repositories/user.repo';
 import { ApiError } from '../utils/ApiError';
+import { parseDurationToSeconds } from '../utils/duration';
 import { signAccessToken, signRefreshToken, verifyRefreshToken } from '../utils/jwt';
 
-const REFRESH_TTL_SECONDS = 7 * 24 * 60 * 60;
+// Derived from the same env var as the JWT expiry so the Redis whitelist
+// can never silently desync from the token's actual lifetime.
+const REFRESH_TTL_SECONDS = parseDurationToSeconds(env.JWT_REFRESH_EXPIRES);
 
 function refreshKey(userId: string, tokenId: string): string {
   return `refresh:${userId}:${tokenId}`;
 }
 
 async function storeRefreshToken(userId: string, tokenId: string): Promise<void> {
-  if (redis.status === 'wait') {
-    await redis.connect();
-  }
+  await ensureRedisConnected();
   await redis.set(refreshKey(userId, tokenId), '1', 'EX', REFRESH_TTL_SECONDS);
 }
 
@@ -127,9 +128,7 @@ export const authService = {
       throw new ApiError(401, 'Invalid or expired refresh token');
     }
 
-    if (redis.status === 'wait') {
-      await redis.connect();
-    }
+    await ensureRedisConnected();
 
     const key = refreshKey(payload.sub, payload.jti);
     const exists = await redis.get(key);
@@ -150,9 +149,7 @@ export const authService = {
   async logout(refreshToken: string): Promise<void> {
     try {
       const payload = verifyRefreshToken(refreshToken);
-      if (redis.status === 'wait') {
-        await redis.connect();
-      }
+      await ensureRedisConnected();
       await redis.del(refreshKey(payload.sub, payload.jti));
     } catch {
       // Logout is idempotent even if token already expired

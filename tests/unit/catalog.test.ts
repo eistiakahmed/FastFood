@@ -10,6 +10,7 @@ process.env.JWT_REFRESH_SECRET = 'test_refresh_secret_min_16';
 const mockCache = new Map<string, string>();
 
 jest.mock('../../src/config/redis', () => ({
+  ensureRedisConnected: jest.fn(async () => true),
   redis: {
     status: 'ready',
     connect: jest.fn(),

@@ -12,6 +12,7 @@ jest.mock('../../src/config/db', () => ({
 }));
 
 jest.mock('../../src/config/redis', () => ({
+  ensureRedisConnected: jest.fn(async () => true),
   checkRedisHealth: jest.fn(),
   disconnectRedis: jest.fn(),
 }));

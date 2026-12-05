@@ -1,17 +1,6 @@
 import crypto from 'crypto';
-import { redis } from '../config/redis';
+import { redis, ensureRedisConnected } from '../config/redis';
 import { logger } from '../config/logger';
-
-async function ensureConnected(): Promise<boolean> {
-  try {
-    if (redis.status === 'wait') {
-      await redis.connect();
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 export function hashKey(payload: unknown): string {
   return crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex').slice(0, 16);
@@ -19,7 +8,7 @@ export function hashKey(payload: unknown): string {
 
 export async function getCache<T>(key: string): Promise<T | null> {
   try {
-    if (!(await ensureConnected())) return null;
+    if (!(await ensureRedisConnected())) return null;
     const raw = await redis.get(key);
     return raw ? (JSON.parse(raw) as T) : null;
   } catch (err) {
@@ -30,7 +19,7 @@ export async function getCache<T>(key: string): Promise<T | null> {
 
 export async function setCache(key: string, value: unknown, ttlSeconds: number): Promise<void> {
   try {
-    if (!(await ensureConnected())) return;
+    if (!(await ensureRedisConnected())) return;
     await redis.set(key, JSON.stringify(value), 'EX', ttlSeconds);
   } catch (err) {
     logger.warn('Redis setCache failed', { key, message: (err as Error).message });
@@ -39,7 +28,7 @@ export async function setCache(key: string, value: unknown, ttlSeconds: number):
 
 export async function delCache(key: string): Promise<void> {
   try {
-    if (!(await ensureConnected())) return;
+    if (!(await ensureRedisConnected())) return;
     await redis.del(key);
   } catch (err) {
     logger.warn('Redis delCache failed', { key, message: (err as Error).message });
@@ -48,7 +37,7 @@ export async function delCache(key: string): Promise<void> {
 
 export async function delByPrefix(prefix: string): Promise<void> {
   try {
-    if (!(await ensureConnected())) return;
+    if (!(await ensureRedisConnected())) return;
     let cursor = '0';
     do {
       const [nextCursor, keys] = await redis.scan(cursor, 'MATCH', `${prefix}*`, 'COUNT', 100);

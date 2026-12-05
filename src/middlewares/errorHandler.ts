@@ -14,46 +14,50 @@ export function errorHandler(
   req: Request,
   res: Response,
   _next: NextFunction
-): Response {
+): void {
   if (err instanceof ZodError) {
     const errors: FieldError[] = err.issues.map((issue) => ({
       field: issue.path.join('.'),
       message: issue.message,
     }));
-    return res.status(400).json({
+    res.status(400).json({
       success: false,
       message: 'Validation error',
       errors,
     });
+    return;
   }
 
   if (err instanceof ApiError) {
-    return res.status(err.statusCode).json({
+    res.status(err.statusCode).json({
       success: false,
       message: err.message,
       ...(err.errors.length > 0 ? { errors: err.errors } : {}),
     });
+    return;
   }
 
+  // Map Prisma engine errors to proper HTTP statuses so concurrency edge
+  // cases (unique violation races, update-after-delete) don't surface as 500s.
   if (err instanceof Prisma.PrismaClientKnownRequestError) {
-    logger.warn('Prisma known error', { code: err.code, meta: err.meta as object });
+    logger.warn('Prisma known error', {
+      code: err.code,
+      method: req.method,
+      url: req.originalUrl,
+      meta: err.meta as object,
+    });
+
     if (err.code === 'P2002') {
-      return res.status(409).json({
-        success: false,
-        message: 'Resource already exists',
-      });
+      res.status(409).json({ success: false, message: 'Resource already exists' });
+      return;
     }
     if (err.code === 'P2025') {
-      return res.status(404).json({
-        success: false,
-        message: 'Resource not found',
-      });
+      res.status(404).json({ success: false, message: 'Resource not found' });
+      return;
     }
     if (err.code === 'P2003') {
-      return res.status(409).json({
-        success: false,
-        message: 'Operation violates a data constraint',
-      });
+      res.status(409).json({ success: false, message: 'Operation violates a data constraint' });
+      return;
     }
   }
 
@@ -64,7 +68,7 @@ export function errorHandler(
     stack: err.stack,
   });
 
-  return res.status(500).json({
+  res.status(500).json({
     success: false,
     message: 'Internal server error',
     ...(env.NODE_ENV === 'development' ? { stack: err.stack } : {}),

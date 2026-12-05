@@ -13,10 +13,32 @@ redis.on('error', (err: Error) => {
   logger.warn('Redis error', { message: err.message });
 });
 
+let connectPromise: Promise<boolean> | null = null;
+
+/**
+ * Single race-guarded connect: concurrent callers share one in-flight
+ * `connect()` instead of racing (a naive `if (status === 'wait')` check lets
+ * two callers both connect, and the loser throws "Redis is already
+ * connecting"). Resolves false if the connection attempt failed.
+ */
+export function ensureRedisConnected(): Promise<boolean> {
+  if (redis.status !== 'wait') {
+    return Promise.resolve(true);
+  }
+  connectPromise ??= redis
+    .connect()
+    .then(() => true)
+    .catch(() => false)
+    .finally(() => {
+      connectPromise = null;
+    });
+  return connectPromise;
+}
+
 export async function checkRedisHealth(): Promise<DependencyStatus> {
   try {
-    if (redis.status === 'wait') {
-      await redis.connect();
+    if (!(await ensureRedisConnected())) {
+      return 'down';
     }
     const pong = await redis.ping();
     return pong === 'PONG' ? 'up' : 'down';
