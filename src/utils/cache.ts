@@ -35,6 +35,25 @@ export async function delCache(key: string): Promise<void> {
   }
 }
 
+export async function getCacheVersion(versionKey: string): Promise<string> {
+  try {
+    if (!(await ensureRedisConnected())) return '1';
+    return (await redis.get(versionKey)) ?? '1';
+  } catch (err) {
+    logger.warn('Redis getCacheVersion failed', { versionKey, message: (err as Error).message });
+    return '1';
+  }
+}
+
+export async function bumpCacheVersion(versionKey: string): Promise<void> {
+  try {
+    if (!(await ensureRedisConnected())) return;
+    await redis.incr(versionKey);
+  } catch (err) {
+    logger.warn('Redis bumpCacheVersion failed', { versionKey, message: (err as Error).message });
+  }
+}
+
 export async function delByPrefix(prefix: string): Promise<void> {
   try {
     if (!(await ensureRedisConnected())) return;

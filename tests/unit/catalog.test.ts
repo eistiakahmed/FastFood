@@ -23,6 +23,11 @@ jest.mock('../../src/config/redis', () => ({
       keys.forEach((k) => mockCache.delete(k));
       return keys.length;
     }),
+    incr: jest.fn(async (key: string) => {
+      const next = Number(mockCache.get(key) ?? '1') + 1;
+      mockCache.set(key, String(next));
+      return next;
+    }),
     scan: jest.fn(async () => ['0', Array.from(mockCache.keys())]),
   },
   checkRedisHealth: jest.fn(async () => 'up'),

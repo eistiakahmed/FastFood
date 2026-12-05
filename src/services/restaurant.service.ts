@@ -1,10 +1,18 @@
 import { UserRole } from '@prisma/client';
 import { restaurantRepository } from '../repositories/restaurant.repo';
 import { ApiError } from '../utils/ApiError';
-import { delByPrefix, delCache, getCache, hashKey, setCache } from '../utils/cache';
+import {
+  bumpCacheVersion,
+  delCache,
+  getCache,
+  getCacheVersion,
+  hashKey,
+  setCache,
+} from '../utils/cache';
 
 const LIST_CACHE_TTL = 60;
 const LIST_CACHE_PREFIX = 'restaurants:list:';
+const LIST_VERSION_KEY = 'restaurants:list:version';
 
 function toTimeDate(timeStr?: string): Date | undefined {
   if (!timeStr) return undefined;
@@ -37,15 +45,17 @@ export interface ListRestaurantsQuery {
 }
 
 export async function invalidateRestaurantCaches(restaurantId?: string): Promise<void> {
-  await delByPrefix(LIST_CACHE_PREFIX);
-  if (restaurantId) {
-    await delCache(`restaurant:${restaurantId}:menu`);
-  }
+  // O(1) version bump + non-blocking cleanup so HTTP writes never stall on Redis SCAN
+  void Promise.allSettled([
+    bumpCacheVersion(LIST_VERSION_KEY),
+    ...(restaurantId ? [delCache(`restaurant:${restaurantId}:menu`)] : []),
+  ]);
 }
 
 export const restaurantService = {
   async listRestaurants(query: ListRestaurantsQuery) {
-    const cacheKey = `${LIST_CACHE_PREFIX}${hashKey(query)}`;
+    const version = await getCacheVersion(LIST_VERSION_KEY);
+    const cacheKey = `${LIST_CACHE_PREFIX}v${version}:${hashKey(query)}`;
     const cached = await getCache<{
       items: unknown[];
       meta: { page: number; limit: number; total: number };
