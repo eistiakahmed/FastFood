@@ -1,0 +1,16 @@
+# Keep the build context (and secrets) out of the Docker daemon.
+# The compose `env_file` reads .env from the HOST filesystem — it never
+# needs to be part of the build context.
+.git
+node_modules
+**/node_modules
+dist
+**/dist
+coverage
+.env
+.env.*
+!.env.example
+tests
+docs
+.commandcode
+*.md

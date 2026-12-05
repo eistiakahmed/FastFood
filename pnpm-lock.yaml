@@ -44,6 +44,9 @@ importers:
       morgan:
         specifier: ^1.10.0
         version: 1.12.1(supports-color@8.1.1)
+      prisma:
+        specifier: ^6.6.0
+        version: 6.19.3(typescript@5.9.3)
       rate-limit-redis:
         specifier: ^6.0.2
         version: 6.0.2(express-rate-limit@8.7.5(express@4.22.3(supports-color@8.1.1))(supports-color@8.1.1))
@@ -102,9 +105,6 @@ importers:
       prettier:
         specifier: ^3.5.3
         version: 3.10.2
-      prisma:
-        specifier: ^6.6.0
-        version: 6.19.3(typescript@5.9.3)
       socket.io-client:
         specifier: ^4.8.4
         version: 4.8.4(supports-color@8.1.1)
