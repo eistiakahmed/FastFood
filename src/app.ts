@@ -5,11 +5,15 @@ import morgan from 'morgan';
 import swaggerUi from 'swagger-ui-express';
 import { env } from './config/env';
 import { logger } from './config/logger';
+import { httpMetricsMiddleware, metricsHandler } from './config/metrics';
+import { initSentry } from './config/sentry';
 import { openApiSpec } from './config/swagger';
 import routes from './routes';
 import healthRoutes from './routes/health.routes';
 import { notFoundHandler, errorHandler } from './middlewares/errorHandler';
 import { requestIdMiddleware } from './middlewares/requestId';
+
+initSentry();
 
 const app = express();
 
@@ -18,6 +22,7 @@ const app = express();
 // behind the reverse proxy and all proxied requests 500.
 app.set('trust proxy', 1);
 app.use(requestIdMiddleware);
+app.use(httpMetricsMiddleware);
 
 app.use(
   helmet({
@@ -42,6 +47,7 @@ if (env.NODE_ENV !== 'test') {
 }
 
 app.use('/health', healthRoutes);
+app.get('/metrics', metricsHandler);
 // API docs are for development only — never expose the API surface in production
 if (env.NODE_ENV !== 'production') {
   app.get('/api-docs.json', (_req, res) => res.status(200).json(openApiSpec));

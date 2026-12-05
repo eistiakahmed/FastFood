@@ -5,6 +5,7 @@ import { Prisma } from '@prisma/client';
 import { ApiError, type FieldError } from '../utils/ApiError';
 import { env } from '../config/env';
 import { logger } from '../config/logger';
+import { captureException } from '../config/sentry';
 
 export function notFoundHandler(req: Request, _res: Response, next: NextFunction): void {
   next(new ApiError(404, `Route not found: ${req.method} ${req.originalUrl}`));
@@ -76,6 +77,11 @@ export function errorHandler(
     url: req.originalUrl,
     message: err.message,
     stack: err.stack,
+  });
+  captureException(err, {
+    requestId: req.requestId,
+    method: req.method,
+    url: req.originalUrl,
   });
 
   res.status(500).json({

@@ -22,6 +22,7 @@ const envSchema = z.object({
   BKASH_USERNAME: z.string().optional(),
   BKASH_PASSWORD: z.string().optional(),
   BKASH_CALLBACK_URL: z.string().url().optional(),
+  SENTRY_DSN: z.string().url().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

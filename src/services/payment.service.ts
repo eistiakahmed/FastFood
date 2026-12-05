@@ -1,8 +1,11 @@
 import { OrderStatus, PaymentMethod, PaymentStatus } from '@prisma/client';
+import { ensureRedisConnected, redis } from '../config/redis';
 import { paymentRepository } from '../repositories/payment.repo';
 import { ApiError } from '../utils/ApiError';
 import { bkashClient, isBkashConfigured } from './bkash.client';
 import { mockPaymentAdapter, type PaymentGatewayAdapter } from './payment.adapter';
+
+const PAYMENT_LOCK_TTL_SECONDS = 30;
 
 export const paymentService = {
   async confirmOrderPayment(
@@ -33,37 +36,59 @@ export const paymentService = {
       return payment;
     }
 
-    if (payment.method === PaymentMethod.bkash && isBkashConfigured()) {
-      const created = await bkashClient.createPayment({
+    const lockKey = `pay:lock:${orderId}`;
+    let lockAcquired = false;
+    if (typeof redis.set === 'function' && (await ensureRedisConnected())) {
+      const locked = await redis.set(lockKey, '1', 'EX', PAYMENT_LOCK_TTL_SECONDS, 'NX');
+      if (!locked) {
+        throw new ApiError(409, 'Payment confirmation already in progress');
+      }
+      lockAcquired = true;
+    }
+
+    try {
+      // Re-check after acquiring lock in case another replica just completed it
+      const fresh = await paymentRepository.findByOrderIdWithOrder(orderId);
+      if (fresh?.status === PaymentStatus.paid) {
+        return fresh;
+      }
+
+      if (payment.method === PaymentMethod.bkash && isBkashConfigured()) {
+        const created = await bkashClient.createPayment({
+          orderId,
+          amount: Number(payment.amount),
+          payerReference: customerId,
+        });
+        const updated = await paymentRepository.updateStatus(
+          orderId,
+          PaymentStatus.pending,
+          created.paymentID
+        );
+        return {
+          ...updated,
+          paymentID: created.paymentID,
+          bkashURL: created.bkashURL,
+        };
+      }
+
+      const result = await adapter.confirmCharge({
         orderId,
         amount: Number(payment.amount),
-        payerReference: customerId,
+        method: payment.method,
+        transactionId,
       });
-      const updated = await paymentRepository.updateStatus(
-        orderId,
-        PaymentStatus.pending,
-        created.paymentID
-      );
-      return {
-        ...updated,
-        paymentID: created.paymentID,
-        bkashURL: created.bkashURL,
-      };
+
+      if (!result.paid) {
+        await paymentRepository.updateStatus(orderId, PaymentStatus.failed, result.transactionId);
+        throw new ApiError(402, 'Payment failed');
+      }
+
+      return paymentRepository.updateStatus(orderId, PaymentStatus.paid, result.transactionId);
+    } finally {
+      if (lockAcquired && typeof redis.del === 'function') {
+        await redis.del(lockKey).catch(() => undefined);
+      }
     }
-
-    const result = await adapter.confirmCharge({
-      orderId,
-      amount: Number(payment.amount),
-      method: payment.method,
-      transactionId,
-    });
-
-    if (!result.paid) {
-      await paymentRepository.updateStatus(orderId, PaymentStatus.failed, result.transactionId);
-      throw new ApiError(402, 'Payment failed');
-    }
-
-    return paymentRepository.updateStatus(orderId, PaymentStatus.paid, result.transactionId);
   },
 
   async handleBkashCallback(paymentID: string, status: 'success' | 'failure' | 'cancel') {
