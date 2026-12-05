@@ -2,15 +2,21 @@ import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
 import morgan from 'morgan';
+import swaggerUi from 'swagger-ui-express';
 import { env } from './config/env';
 import { logger } from './config/logger';
+import { openApiSpec } from './config/swagger';
 import routes from './routes';
 import healthRoutes from './routes/health.routes';
 import { notFoundHandler, errorHandler } from './middlewares/errorHandler';
 
 const app = express();
 
-app.use(helmet());
+app.use(
+  helmet({
+    contentSecurityPolicy: false,
+  })
+);
 app.use(
   cors({
     origin: env.CORS_ORIGIN.split(',').map((o) => o.trim()),
@@ -29,6 +35,8 @@ if (env.NODE_ENV !== 'test') {
 }
 
 app.use('/health', healthRoutes);
+app.get('/api-docs.json', (_req, res) => res.status(200).json(openApiSpec));
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openApiSpec));
 app.use('/api/v1', routes);
 
 app.use(notFoundHandler);
