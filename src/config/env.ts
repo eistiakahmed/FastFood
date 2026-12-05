@@ -15,6 +15,7 @@ const envSchema = z.object({
   BCRYPT_SALT_ROUNDS: z.coerce.number().int().min(8).max(14).default(10),
   CORS_ORIGIN: z.string().default('http://localhost:3000'),
   DELIVERY_FEE: z.coerce.number().nonnegative().default(50),
+  CLOUDINARY_URL: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

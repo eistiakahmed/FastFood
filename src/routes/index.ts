@@ -11,6 +11,7 @@ import menuItemRoutes from './menuItem.routes';
 import orderRoutes from './order.routes';
 import restaurantRoutes from './restaurant.routes';
 import riderRoutes from './rider.routes';
+import uploadRoutes from './upload.routes';
 import userRoutes from './user.routes';
 
 const router = Router();
@@ -28,5 +29,6 @@ router.use('/coupons', couponRoutes);
 router.use('/deliveries', deliveryRoutes);
 router.use('/riders', riderRoutes);
 router.use('/admin', adminRoutes);
+router.use('/uploads', uploadRoutes);
 
 export default router;

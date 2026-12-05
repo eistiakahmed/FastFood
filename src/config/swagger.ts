@@ -1,5 +1,9 @@
 const ok = (description: string) => ({ '200': { description } });
 const created = (description: string) => ({ '201': { description } });
+const jsonBody = (schemaRef: string) => ({
+  required: true,
+  content: { 'application/json': { schema: { $ref: `#/components/schemas/${schemaRef}` } } },
+});
 const idParam = { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } };
 const orderIdParam = {
   name: 'orderId',
@@ -21,6 +25,86 @@ export const openApiSpec = {
     securitySchemes: {
       bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
     },
+    schemas: {
+      RegisterRequest: {
+        type: 'object',
+        required: ['name', 'email', 'phone', 'password'],
+        properties: {
+          name: { type: 'string', example: 'Rahim Uddin' },
+          email: { type: 'string', format: 'email', example: 'rahim@example.com' },
+          phone: { type: 'string', example: '01712345678' },
+          password: { type: 'string', example: 'Strong@123' },
+          role: { type: 'string', enum: ['customer', 'owner', 'rider'], default: 'customer' },
+        },
+      },
+      LoginRequest: {
+        type: 'object',
+        required: ['password'],
+        properties: {
+          email: { type: 'string', format: 'email' },
+          phone: { type: 'string', example: '01712345678' },
+          password: { type: 'string', example: 'Strong@123' },
+        },
+      },
+      CreateRestaurantRequest: {
+        type: 'object',
+        required: ['name', 'address'],
+        properties: {
+          name: { type: 'string', example: 'Kacchi Bhai' },
+          description: { type: 'string' },
+          address: { type: 'string', example: 'Satmasjid Road, Dhanmondi' },
+          lat: { type: 'number', example: 23.7465 },
+          lng: { type: 'number', example: 90.376 },
+        },
+      },
+      CreateMenuItemRequest: {
+        type: 'object',
+        required: ['categoryId', 'name', 'price'],
+        properties: {
+          categoryId: { type: 'string', format: 'uuid' },
+          name: { type: 'string', example: 'Kacchi Biryani' },
+          price: { type: 'number', example: 350 },
+          imageUrl: { type: 'string', format: 'uri' },
+        },
+      },
+      AddCartItemRequest: {
+        type: 'object',
+        required: ['menuItemId', 'quantity'],
+        properties: {
+          menuItemId: { type: 'string', format: 'uuid' },
+          quantity: { type: 'integer', minimum: 1, maximum: 50, example: 2 },
+          clearCart: { type: 'boolean', default: false },
+        },
+      },
+      PlaceOrderRequest: {
+        type: 'object',
+        required: ['cartId', 'addressId', 'paymentMethod'],
+        properties: {
+          cartId: { type: 'string', format: 'uuid' },
+          addressId: { type: 'string', format: 'uuid' },
+          paymentMethod: { type: 'string', enum: ['cod', 'bkash', 'card'] },
+          couponCode: { type: 'string', example: 'WELCOME20' },
+        },
+      },
+      CreateReviewRequest: {
+        type: 'object',
+        required: ['rating'],
+        properties: {
+          rating: { type: 'integer', minimum: 1, maximum: 5, example: 5 },
+          comment: { type: 'string', example: 'Delicious food and fast delivery!' },
+        },
+      },
+      CreateCouponRequest: {
+        type: 'object',
+        required: ['code', 'discountType', 'discountValue'],
+        properties: {
+          code: { type: 'string', example: 'WELCOME20' },
+          discountType: { type: 'string', enum: ['percentage', 'fixed'] },
+          discountValue: { type: 'number', example: 20 },
+          usageLimit: { type: 'integer', example: 100 },
+        },
+      },
+    },
   },
   security: [{ bearerAuth: [] }],
   paths: {
@@ -28,10 +112,10 @@ export const openApiSpec = {
       get: { tags: ['System'], summary: 'Health check (app, DB, Redis)', security: [], responses: ok('Healthy') },
     },
     '/auth/register': {
-      post: { tags: ['Auth'], summary: 'Register customer, owner, or rider', security: [], responses: created('Registered') },
+      post: { tags: ['Auth'], summary: 'Register customer, owner, or rider', security: [], requestBody: jsonBody('RegisterRequest'), responses: created('Registered') },
     },
     '/auth/login': {
-      post: { tags: ['Auth'], summary: 'Login with email or phone', security: [], responses: ok('Logged in') },
+      post: { tags: ['Auth'], summary: 'Login with email or phone', security: [], requestBody: jsonBody('LoginRequest'), responses: ok('Logged in') },
     },
     '/auth/refresh': {
       post: { tags: ['Auth'], summary: 'Rotate refresh token', security: [], responses: ok('Token refreshed') },
@@ -53,7 +137,7 @@ export const openApiSpec = {
     },
     '/restaurants': {
       get: { tags: ['Restaurants'], summary: 'Search/list restaurants (cached)', responses: ok('Restaurants') },
-      post: { tags: ['Restaurants'], summary: 'Create restaurant (Owner)', responses: created('Restaurant created') },
+      post: { tags: ['Restaurants'], summary: 'Create restaurant (Owner)', requestBody: jsonBody('CreateRestaurantRequest'), responses: created('Restaurant created') },
     },
     '/restaurants/{id}': {
       get: { tags: ['Restaurants'], summary: 'Get restaurant details', parameters: [idParam], responses: ok('Restaurant') },
@@ -63,24 +147,43 @@ export const openApiSpec = {
       get: { tags: ['Menu Items'], summary: 'Get menu grouped by category (cached)', parameters: [idParam], responses: ok('Menu') },
     },
     '/restaurants/{id}/menu-items': {
-      post: { tags: ['Menu Items'], summary: 'Add menu item (Owner)', parameters: [idParam], responses: created('Item added') },
+      post: { tags: ['Menu Items'], summary: 'Add menu item (Owner)', parameters: [idParam], requestBody: jsonBody('CreateMenuItemRequest'), responses: created('Item added') },
     },
     '/menu-items/{id}': {
       patch: { tags: ['Menu Items'], summary: 'Update menu item (Owner)', parameters: [idParam], responses: ok('Updated') },
       delete: { tags: ['Menu Items'], summary: 'Soft-delete menu item (Owner)', parameters: [idParam], responses: ok('Deleted') },
     },
+    '/uploads': {
+      post: {
+        tags: ['Uploads'],
+        summary: 'Upload menu/restaurant image (Owner/Admin)',
+        requestBody: {
+          required: true,
+          content: {
+            'multipart/form-data': {
+              schema: {
+                type: 'object',
+                required: ['image'],
+                properties: { image: { type: 'string', format: 'binary' } },
+              },
+            },
+          },
+        },
+        responses: created('Uploaded'),
+      },
+    },
     '/cart': {
       get: { tags: ['Cart'], summary: 'View cart with server-calculated totals', responses: ok('Cart') },
     },
     '/cart/items': {
-      post: { tags: ['Cart'], summary: 'Add item to cart (single-restaurant rule)', responses: created('Item added') },
+      post: { tags: ['Cart'], summary: 'Add item to cart (single-restaurant rule)', requestBody: jsonBody('AddCartItemRequest'), responses: created('Item added') },
     },
     '/cart/items/{id}': {
       patch: { tags: ['Cart'], summary: 'Update cart item quantity', parameters: [idParam], responses: ok('Updated') },
       delete: { tags: ['Cart'], summary: 'Remove cart item', parameters: [idParam], responses: ok('Removed') },
     },
     '/orders': {
-      post: { tags: ['Orders'], summary: 'Place order atomically from cart', responses: created('Order placed') },
+      post: { tags: ['Orders'], summary: 'Place order atomically from cart (supports Idempotency-Key)', requestBody: jsonBody('PlaceOrderRequest'), responses: created('Order placed') },
       get: { tags: ['Orders'], summary: 'List my orders (Customer) or restaurant orders (Owner)', responses: ok('Orders') },
     },
     '/orders/{id}': {
@@ -93,13 +196,13 @@ export const openApiSpec = {
       post: { tags: ['Payments'], summary: 'Confirm online payment (idempotent)', parameters: [idParam], responses: ok('Payment confirmed') },
     },
     '/orders/{id}/reviews': {
-      post: { tags: ['Reviews'], summary: 'Review delivered order', parameters: [idParam], responses: created('Review submitted') },
+      post: { tags: ['Reviews'], summary: 'Review delivered order', parameters: [idParam], requestBody: jsonBody('CreateReviewRequest'), responses: created('Review submitted') },
     },
     '/restaurants/{id}/reviews': {
       get: { tags: ['Reviews'], summary: 'List restaurant reviews', parameters: [idParam], responses: ok('Reviews') },
     },
     '/coupons': {
-      post: { tags: ['Coupons'], summary: 'Create coupon (Admin)', responses: created('Coupon created') },
+      post: { tags: ['Coupons'], summary: 'Create coupon (Admin)', requestBody: jsonBody('CreateCouponRequest'), responses: created('Coupon created') },
     },
     '/coupons/validate': {
       post: { tags: ['Coupons'], summary: 'Validate coupon against active cart', responses: ok('Coupon valid') },
