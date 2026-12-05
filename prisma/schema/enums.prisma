@@ -1,0 +1,46 @@
+enum UserRole {
+  customer
+  owner
+  rider
+  admin
+}
+
+enum UserStatus {
+  active
+  blocked
+}
+
+enum OrderStatus {
+  PLACED
+  ACCEPTED
+  PREPARING
+  READY_FOR_PICKUP
+  PICKED_UP
+  DELIVERED
+  CANCELLED
+  REJECTED
+}
+
+enum PaymentMethod {
+  cod
+  bkash
+  card
+}
+
+enum PaymentStatus {
+  pending
+  paid
+  failed
+  refunded
+}
+
+enum DeliveryStatus {
+  assigned
+  picked_up
+  delivered
+}
+
+enum DiscountType {
+  percentage
+  fixed
+}

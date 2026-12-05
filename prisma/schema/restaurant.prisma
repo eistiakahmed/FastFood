@@ -1,0 +1,54 @@
+model Restaurant {
+  id          String    @id @default(uuid())
+  ownerId     String    @map("owner_id")
+  name        String
+  description String?
+  address     String
+  lat         Decimal?  @db.Decimal(9, 6)
+  lng         Decimal?  @db.Decimal(9, 6)
+  openingTime DateTime? @map("opening_time") @db.Time
+  closingTime DateTime? @map("closing_time") @db.Time
+  isOpen      Boolean   @default(true) @map("is_open")
+  isApproved  Boolean   @default(false) @map("is_approved")
+  ratingAvg   Decimal   @default(0) @map("rating_avg") @db.Decimal(2, 1)
+  deletedAt   DateTime? @map("deleted_at")
+
+  owner     User       @relation(fields: [ownerId], references: [id])
+  menuItems MenuItem[]
+  carts     Cart[]
+  orders    Order[]
+  reviews   Review[]
+
+  @@index([lat, lng])
+  @@index([ownerId])
+  @@map("restaurants")
+}
+
+model Category {
+  id        String     @id @default(uuid())
+  name      String     @unique
+  menuItems MenuItem[]
+
+  @@map("categories")
+}
+
+model MenuItem {
+  id           String    @id @default(uuid())
+  restaurantId String    @map("restaurant_id")
+  categoryId   String    @map("category_id")
+  name         String
+  description  String?
+  price        Decimal   @db.Decimal(10, 2)
+  isAvailable  Boolean   @default(true) @map("is_available")
+  imageUrl     String?   @map("image_url")
+  deletedAt    DateTime? @map("deleted_at")
+
+  restaurant Restaurant  @relation(fields: [restaurantId], references: [id])
+  category   Category    @relation(fields: [categoryId], references: [id])
+  cartItems  CartItem[]
+  orderItems OrderItem[]
+
+  @@index([restaurantId])
+  @@index([categoryId])
+  @@map("menu_items")
+}

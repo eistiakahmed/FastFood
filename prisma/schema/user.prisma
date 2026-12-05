@@ -1,0 +1,49 @@
+model User {
+  id           String     @id @default(uuid())
+  name         String     @db.VarChar(60)
+  email        String     @unique
+  phone        String     @unique
+  passwordHash String     @map("password_hash")
+  role         UserRole   @default(customer)
+  status       UserStatus @default(active)
+  createdAt    DateTime   @default(now()) @map("created_at")
+
+  addresses    Address[]
+  riderProfile RiderProfile?
+  restaurants  Restaurant[]
+  cart         Cart?
+  orders       Order[]
+  deliveries   Delivery[]
+  reviews      Review[]
+
+  @@map("users")
+}
+
+model Address {
+  id          String   @id @default(uuid())
+  userId      String   @map("user_id")
+  label       String?
+  addressLine String   @map("address_line")
+  lat         Decimal? @db.Decimal(9, 6)
+  lng         Decimal? @db.Decimal(9, 6)
+  isDefault   Boolean  @default(false) @map("is_default")
+
+  user   User    @relation(fields: [userId], references: [id])
+  orders Order[]
+
+  @@index([userId])
+  @@map("addresses")
+}
+
+model RiderProfile {
+  id          String   @id @default(uuid())
+  userId      String   @unique @map("user_id")
+  vehicleType String?  @map("vehicle_type")
+  isAvailable Boolean  @default(false) @map("is_available")
+  currentLat  Decimal? @map("current_lat") @db.Decimal(9, 6)
+  currentLng  Decimal? @map("current_lng") @db.Decimal(9, 6)
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@map("rider_profiles")
+}
