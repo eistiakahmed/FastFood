@@ -10,7 +10,7 @@ Online Food Delivery Platform backend built with Node.js, TypeScript, Express.js
    ```
 2. Start PostgreSQL and Redis:
    ```bash
-   docker compose up -d
+   pnpm infra:up
    ```
 3. Install dependencies and start the server:
    ```bash

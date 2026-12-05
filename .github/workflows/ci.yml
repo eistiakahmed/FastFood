@@ -40,4 +40,4 @@ jobs:
         run: pnpm test
 
       - name: Verify Docker image build
-        run: docker build -t foodnest-backend:ci .
+        run: docker build -f infra/docker/Dockerfile -t foodnest-backend:ci .
