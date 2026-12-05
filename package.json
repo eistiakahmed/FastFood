@@ -12,8 +12,10 @@
     "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.ts\"",
     "test": "jest --runInBand",
     "test:integration": "NODE_ENV=test jest --runInBand --config jest.integration.config.js",
-    "infra:up": "docker compose -p fastfood -f infra/docker/docker-compose.yml up -d",
-    "infra:down": "docker compose -p fastfood -f infra/docker/docker-compose.yml down",
+    "infra:up": "docker compose -p fastfood --env-file .env -f infra/docker/docker-compose.yml up -d",
+    "infra:down": "docker compose -p fastfood --env-file .env -f infra/docker/docker-compose.yml down",
+    "infra:app:up": "docker compose -p fastfood --env-file .env -f infra/docker/docker-compose.yml --profile app up -d --build",
+    "infra:app:down": "docker compose -p fastfood --env-file .env -f infra/docker/docker-compose.yml --profile app down",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:seed": "prisma db seed"
