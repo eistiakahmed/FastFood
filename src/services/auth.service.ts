@@ -1,0 +1,142 @@
+import bcrypt from 'bcrypt';
+import { UserRole, UserStatus } from '@prisma/client';
+import { env } from '../config/env';
+import { redis } from '../config/redis';
+import { userRepository, type PublicUser } from '../repositories/user.repo';
+import { ApiError } from '../utils/ApiError';
+import { signAccessToken, signRefreshToken, verifyRefreshToken } from '../utils/jwt';
+
+const REFRESH_TTL_SECONDS = 7 * 24 * 60 * 60;
+
+function refreshKey(userId: string, tokenId: string): string {
+  return `refresh:${userId}:${tokenId}`;
+}
+
+async function storeRefreshToken(userId: string, tokenId: string): Promise<void> {
+  if (redis.status === 'wait') {
+    await redis.connect();
+  }
+  await redis.set(refreshKey(userId, tokenId), '1', 'EX', REFRESH_TTL_SECONDS);
+}
+
+async function issueTokens(user: Pick<PublicUser, 'id' | 'role'>) {
+  const accessToken = signAccessToken(user.id, user.role);
+  const { token: refreshToken, tokenId } = signRefreshToken(user.id);
+  await storeRefreshToken(user.id, tokenId);
+  return { accessToken, refreshToken };
+}
+
+export const authService = {
+  async register(input: {
+    name: string;
+    email: string;
+    phone: string;
+    password: string;
+    role: UserRole;
+  }) {
+    if (input.role === UserRole.admin) {
+      throw new ApiError(403, 'This role cannot be registered');
+    }
+
+    const [existingEmail, existingPhone] = await Promise.all([
+      userRepository.findByEmail(input.email),
+      userRepository.findByPhone(input.phone),
+    ]);
+
+    if (existingEmail) {
+      throw new ApiError(409, 'Email already registered');
+    }
+    if (existingPhone) {
+      throw new ApiError(409, 'Phone already registered');
+    }
+
+    const passwordHash = await bcrypt.hash(input.password, env.BCRYPT_SALT_ROUNDS);
+    const user = await userRepository.createUser({
+      name: input.name,
+      email: input.email,
+      phone: input.phone,
+      passwordHash,
+      role: input.role,
+    });
+
+    const tokens = await issueTokens(user);
+    return {
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        role: user.role,
+      },
+      ...tokens,
+    };
+  },
+
+  async login(input: { email?: string; phone?: string; password: string }) {
+    const user = await userRepository.findByEmailOrPhoneWithPassword(input.email, input.phone);
+    if (!user) {
+      throw new ApiError(401, 'Invalid credentials');
+    }
+
+    if (user.status === UserStatus.blocked) {
+      throw new ApiError(403, 'Account is blocked');
+    }
+
+    const valid = await bcrypt.compare(input.password, user.passwordHash);
+    if (!valid) {
+      throw new ApiError(401, 'Invalid credentials');
+    }
+
+    const tokens = await issueTokens(user);
+    return {
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        role: user.role,
+      },
+      ...tokens,
+    };
+  },
+
+  async refresh(refreshToken: string) {
+    let payload;
+    try {
+      payload = verifyRefreshToken(refreshToken);
+    } catch {
+      throw new ApiError(401, 'Invalid or expired refresh token');
+    }
+
+    if (redis.status === 'wait') {
+      await redis.connect();
+    }
+
+    const key = refreshKey(payload.sub, payload.jti);
+    const exists = await redis.get(key);
+    if (!exists) {
+      throw new ApiError(401, 'Invalid or expired refresh token');
+    }
+
+    const user = await userRepository.findAuthStateById(payload.sub);
+    if (!user || user.status === UserStatus.blocked) {
+      await redis.del(key);
+      throw new ApiError(401, 'Unauthorized');
+    }
+
+    await redis.del(key);
+    return issueTokens(user);
+  },
+
+  async logout(refreshToken: string): Promise<void> {
+    try {
+      const payload = verifyRefreshToken(refreshToken);
+      if (redis.status === 'wait') {
+        await redis.connect();
+      }
+      await redis.del(refreshKey(payload.sub, payload.jti));
+    } catch {
+      // Logout is idempotent even if token already expired
+    }
+  },
+};
