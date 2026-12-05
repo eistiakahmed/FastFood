@@ -2,6 +2,7 @@ import { OrderStatus, PaymentMethod, UserRole } from '@prisma/client';
 import { env } from '../config/env';
 import { canRoleTransitionOrder, isValidOrderTransition } from '../constants/orderStatus';
 import { orderRepository } from '../repositories/order.repo';
+import { emitDeliveryAvailable, emitOrderNew, emitOrderStatus } from '../sockets/order.socket';
 import { ApiError } from '../utils/ApiError';
 
 export const orderService = {
@@ -23,10 +24,19 @@ export const orderService = {
       deliveryFee: env.DELIVERY_FEE,
     });
 
+    if (order.restaurant?.ownerId) {
+      emitOrderNew(order.restaurant.ownerId, {
+        orderId: order.id,
+        restaurantId: order.restaurant.id,
+        total: Number(order.total),
+        placedAt: order.placedAt,
+      });
+    }
+
     return {
       orderId: order.id,
       status: order.status,
-      restaurant: order.restaurant,
+      restaurant: { id: order.restaurant.id, name: order.restaurant.name },
       items: order.items.map((i) => ({
         menuItemId: i.menuItemId,
         name: i.menuItem.name,
@@ -105,11 +115,23 @@ export const orderService = {
     const shouldRefund =
       nextStatus === OrderStatus.CANCELLED || nextStatus === OrderStatus.REJECTED;
 
-    return orderRepository.transitionStatusTransaction({
+    const updated = await orderRepository.transitionStatusTransaction({
       orderId: id,
       fromStatus: order.status,
       toStatus: nextStatus,
       shouldRefund,
     });
+
+    emitOrderStatus(order.customerId, {
+      orderId: id,
+      status: nextStatus,
+      updatedAt: new Date().toISOString(),
+    });
+
+    if (nextStatus === OrderStatus.READY_FOR_PICKUP) {
+      emitDeliveryAvailable({ orderId: id, restaurantId: order.restaurantId });
+    }
+
+    return updated;
   },
 };

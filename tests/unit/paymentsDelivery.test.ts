@@ -164,7 +164,12 @@ describe('Phase 7: Payments & Delivery', () => {
       status: DeliveryStatus.assigned,
       assignedAt: new Date(),
       deliveredAt: null,
-      order: { id: ORDER_ID, status: OrderStatus.READY_FOR_PICKUP },
+      order: {
+        id: ORDER_ID,
+        status: OrderStatus.READY_FOR_PICKUP,
+        customerId: 'cust-1',
+        restaurant: { ownerId: 'owner-1' },
+      },
     });
 
     const forbidden = await request(app)

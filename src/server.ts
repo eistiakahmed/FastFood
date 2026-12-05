@@ -4,8 +4,10 @@ import { env } from './config/env';
 import { logger } from './config/logger';
 import { disconnectDatabase } from './config/db';
 import { disconnectRedis } from './config/redis';
+import { closeSocketServer, initSocketServer } from './sockets';
 
 const server = http.createServer(app);
+initSocketServer(server);
 
 server.listen(env.PORT, () => {
   logger.info(`FoodNest API listening on port ${env.PORT} (${env.NODE_ENV})`);
@@ -14,7 +16,7 @@ server.listen(env.PORT, () => {
 async function shutdown(signal: NodeJS.Signals): Promise<void> {
   logger.info(`${signal} received, shutting down gracefully`);
   server.close(async () => {
-    await Promise.allSettled([disconnectDatabase(), disconnectRedis()]);
+    await Promise.allSettled([closeSocketServer(), disconnectDatabase(), disconnectRedis()]);
     process.exit(0);
   });
 

@@ -99,7 +99,7 @@ describe('Phase 6: Orders, Pricing & Coupons', () => {
       discount: new Prisma.Decimal(140),
       total: new Prisma.Decimal(610),
       placedAt: new Date(),
-      restaurant: { id: 'rest-1', name: 'Kacchi Bhai' },
+      restaurant: { id: 'rest-1', name: 'Kacchi Bhai', ownerId: 'owner-1' },
       items: [
         {
           id: 'oi-1',

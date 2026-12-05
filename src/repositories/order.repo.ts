@@ -107,7 +107,7 @@ export const orderRepository = {
           },
         },
         include: {
-          restaurant: { select: { id: true, name: true } },
+          restaurant: { select: { id: true, name: true, ownerId: true } },
           items: {
             include: { menuItem: { select: { id: true, name: true } } },
           },

@@ -1,6 +1,7 @@
-import { DeliveryStatus } from '@prisma/client';
+import { DeliveryStatus, OrderStatus } from '@prisma/client';
 import { deliveryRepository } from '../repositories/delivery.repo';
 import { riderRepository } from '../repositories/rider.repo';
+import { emitDeliveryStatus, emitOrderStatus } from '../sockets/order.socket';
 import { ApiError } from '../utils/ApiError';
 
 const ALLOWED_DELIVERY_TRANSITIONS: Record<DeliveryStatus, DeliveryStatus[]> = {
@@ -50,12 +51,32 @@ export const deliveryService = {
       toStatus: nextStatus,
     });
 
+    const updatedAt = new Date().toISOString();
+    const orderStatus =
+      nextStatus === DeliveryStatus.picked_up ? OrderStatus.PICKED_UP : OrderStatus.DELIVERED;
+
+    if (delivery.order?.customerId) {
+      emitOrderStatus(delivery.order.customerId, {
+        orderId: delivery.orderId,
+        status: orderStatus,
+        updatedAt,
+      });
+      if (delivery.order.restaurant?.ownerId) {
+        emitDeliveryStatus(delivery.order.customerId, delivery.order.restaurant.ownerId, {
+          deliveryId: updated!.id,
+          orderId: updated!.orderId,
+          status: updated!.status,
+          updatedAt,
+        });
+      }
+    }
+
     return {
       deliveryId: updated!.id,
       orderId: updated!.orderId,
       status: updated!.status,
       deliveredAt: updated!.deliveredAt,
-      updatedAt: new Date().toISOString(),
+      updatedAt,
     };
   },
 };

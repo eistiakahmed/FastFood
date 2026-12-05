@@ -67,7 +67,14 @@ export const deliveryRepository = {
     return prisma.delivery.findUnique({
       where: { id },
       include: {
-        order: { select: { id: true, status: true } },
+        order: {
+          select: {
+            id: true,
+            status: true,
+            customerId: true,
+            restaurant: { select: { ownerId: true } },
+          },
+        },
       },
     });
   },
