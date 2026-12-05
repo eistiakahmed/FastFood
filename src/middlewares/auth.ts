@@ -2,8 +2,11 @@ import type { NextFunction, Request, Response } from 'express';
 import { UserStatus, type UserRole } from '@prisma/client';
 import { ApiError } from '../utils/ApiError';
 import { asyncHandler } from '../utils/asyncHandler';
+import { getCache, setCache } from '../utils/cache';
 import { verifyAccessToken } from '../utils/jwt';
 import { userRepository } from '../repositories/user.repo';
+
+const AUTH_CACHE_TTL_SECONDS = 30;
 
 export interface AuthUser {
   id: string;
@@ -39,7 +42,14 @@ export const authenticate = asyncHandler(
       throw new ApiError(401, 'Unauthorized');
     }
 
-    const user = await userRepository.findAuthStateById(payload.sub);
+    const cacheKey = `auth:user:${payload.sub}`;
+    let user = await getCache<AuthUser>(cacheKey);
+    if (!user) {
+      user = await userRepository.findAuthStateById(payload.sub);
+      if (user) {
+        void setCache(cacheKey, user, AUTH_CACHE_TTL_SECONDS);
+      }
+    }
     if (!user || user.status === UserStatus.blocked) {
       throw new ApiError(401, 'Unauthorized');
     }

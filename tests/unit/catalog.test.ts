@@ -52,6 +52,7 @@ jest.mock('../../src/repositories/category.repo', () => ({
 jest.mock('../../src/repositories/restaurant.repo', () => ({
   restaurantRepository: {
     findManyPublic: jest.fn(),
+    countPublic: jest.fn(),
     findById: jest.fn(),
     create: jest.fn(),
     update: jest.fn(),
@@ -128,6 +129,7 @@ describe('Phase 4: Catalog & Redis Caching', () => {
       role: UserRole.customer,
       status: UserStatus.active,
     });
+    mockRestRepo.countPublic.mockResolvedValue(1);
     mockRestRepo.findManyPublic.mockResolvedValue([
       {
         id: REST_ID,

@@ -8,6 +8,7 @@ import {
   getCacheVersion,
   hashKey,
   setCache,
+  singleFlight,
 } from '../utils/cache';
 
 const LIST_CACHE_TTL = 60;
@@ -62,52 +63,86 @@ export const restaurantService = {
     }>(cacheKey);
     if (cached) return cached;
 
-    const rows = await restaurantRepository.findManyPublic({
-      category: query.category,
-      rating: query.rating,
-      isOpen: query.isOpen,
-      keyword: query.keyword,
-    });
+    return singleFlight(cacheKey, async () => {
+      const hasCoords = query.lat !== undefined && query.lng !== undefined;
+      const bounds = hasCoords
+        ? (() => {
+            const dLat = query.radius / 111.0;
+            const dLng =
+              query.radius / (111.0 * Math.max(0.1, Math.cos((query.lat! * Math.PI) / 180)));
+            return {
+              minLat: query.lat! - dLat,
+              maxLat: query.lat! + dLat,
+              minLng: query.lng! - dLng,
+              maxLng: query.lng! + dLng,
+            };
+          })()
+        : undefined;
 
-    const hasCoords = query.lat !== undefined && query.lng !== undefined;
-
-    let enriched = rows.map((r) => {
-      const distanceKm =
-        hasCoords && r.lat !== null && r.lng !== null
-          ? Number(haversineKm(query.lat!, query.lng!, Number(r.lat), Number(r.lng)).toFixed(2))
-          : null;
-      return {
-        ...r,
-        ratingAvg: Number(r.ratingAvg),
-        ...(distanceKm !== null ? { distanceKm } : {}),
+      const baseFilters = {
+        category: query.category,
+        rating: query.rating,
+        isOpen: query.isOpen,
+        keyword: query.keyword,
+        bounds,
       };
-    });
 
-    if (hasCoords) {
-      enriched = enriched.filter(
-        (r) => r.distanceKm !== undefined && r.distanceKm <= query.radius
-      );
-    }
+      // When no distance calculation is needed, let PostgreSQL paginate and sort directly.
+      if (!hasCoords) {
+        const skip = (query.page - 1) * query.limit;
+        const orderBy =
+          query.sort === 'name' ? { name: 'asc' as const } : { ratingAvg: 'desc' as const };
+        const [rows, total] = await Promise.all([
+          restaurantRepository.findManyPublic({
+            ...baseFilters,
+            orderBy,
+            skip,
+            take: query.limit,
+          }),
+          restaurantRepository.countPublic(baseFilters),
+        ]);
 
-    enriched.sort((a, b) => {
-      if (query.sort === 'name') return a.name.localeCompare(b.name);
-      if (query.sort === 'distance') {
-        return (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity);
+        const result = {
+          items: rows.map((r) => ({ ...r, ratingAvg: Number(r.ratingAvg) })),
+          meta: { page: query.page, limit: query.limit, total },
+        };
+        await setCache(cacheKey, result, LIST_CACHE_TTL);
+        return result;
       }
-      return b.ratingAvg - a.ratingAvg;
+
+      const rows = await restaurantRepository.findManyPublic(baseFilters);
+      const enriched = rows
+        .map((r) => {
+          const distanceKm =
+            r.lat !== null && r.lng !== null
+              ? Number(haversineKm(query.lat!, query.lng!, Number(r.lat), Number(r.lng)).toFixed(2))
+              : null;
+          return {
+            ...r,
+            ratingAvg: Number(r.ratingAvg),
+            ...(distanceKm !== null ? { distanceKm } : {}),
+          };
+        })
+        .filter((r) => r.distanceKm !== undefined && r.distanceKm <= query.radius);
+
+      enriched.sort((a, b) => {
+        if (query.sort === 'name') return a.name.localeCompare(b.name);
+        if (query.sort === 'distance') {
+          return (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity);
+        }
+        return b.ratingAvg - a.ratingAvg;
+      });
+
+      const total = enriched.length;
+      const start = (query.page - 1) * query.limit;
+      const result = {
+        items: enriched.slice(start, start + query.limit),
+        meta: { page: query.page, limit: query.limit, total },
+      };
+
+      await setCache(cacheKey, result, LIST_CACHE_TTL);
+      return result;
     });
-
-    const total = enriched.length;
-    const start = (query.page - 1) * query.limit;
-    const items = enriched.slice(start, start + query.limit);
-
-    const result = {
-      items,
-      meta: { page: query.page, limit: query.limit, total },
-    };
-
-    await setCache(cacheKey, result, LIST_CACHE_TTL);
-    return result;
   },
 
   async getRestaurantById(id: string, requester: { id: string; role: UserRole }) {

@@ -1,6 +1,7 @@
 import { OrderStatus, UserStatus } from '@prisma/client';
 import { adminRepository } from '../repositories/admin.repo';
 import { ApiError } from '../utils/ApiError';
+import { delCache } from '../utils/cache';
 import { invalidateRestaurantCaches } from './restaurant.service';
 
 export const adminService = {
@@ -37,6 +38,7 @@ export const adminService = {
     if (!updated) {
       throw new ApiError(404, 'User not found');
     }
+    void delCache(`auth:user:${targetUserId}`);
     return updated;
   },
 

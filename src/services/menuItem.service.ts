@@ -3,7 +3,7 @@ import { categoryRepository } from '../repositories/category.repo';
 import { menuItemRepository } from '../repositories/menuItem.repo';
 import { restaurantRepository } from '../repositories/restaurant.repo';
 import { ApiError } from '../utils/ApiError';
-import { getCache, setCache } from '../utils/cache';
+import { getCache, setCache, singleFlight } from '../utils/cache';
 import { invalidateRestaurantCaches } from './restaurant.service';
 
 const MENU_CACHE_TTL = 120;
@@ -42,35 +42,39 @@ export const menuItemService = {
       if (cached) return cached;
     }
 
-    const items = await menuItemRepository.findByRestaurant(restaurantId);
-    const grouped = new Map<string, MenuCategoryGroup>();
+    const loadMenu = async () => {
+      const items = await menuItemRepository.findByRestaurant(restaurantId);
+      const grouped = new Map<string, MenuCategoryGroup>();
 
-    for (const item of items) {
-      if (!item.isAvailable && !isOwner) continue;
-      let group = grouped.get(item.category.id);
-      if (!group) {
-        group = {
-          categoryId: item.category.id,
-          categoryName: item.category.name,
-          items: [],
-        };
-        grouped.set(item.category.id, group);
+      for (const item of items) {
+        if (!item.isAvailable && !isOwner) continue;
+        let group = grouped.get(item.category.id);
+        if (!group) {
+          group = {
+            categoryId: item.category.id,
+            categoryName: item.category.name,
+            items: [],
+          };
+          grouped.set(item.category.id, group);
+        }
+        group.items.push({
+          id: item.id,
+          name: item.name,
+          description: item.description,
+          price: Number(item.price),
+          isAvailable: item.isAvailable,
+          imageUrl: item.imageUrl,
+        });
       }
-      group.items.push({
-        id: item.id,
-        name: item.name,
-        description: item.description,
-        price: Number(item.price),
-        isAvailable: item.isAvailable,
-        imageUrl: item.imageUrl,
-      });
-    }
 
-    const result = Array.from(grouped.values());
-    if (restaurant.ownerId !== requester.id) {
-      await setCache(cacheKey, result, MENU_CACHE_TTL);
-    }
-    return result;
+      const result = Array.from(grouped.values());
+      if (!isOwner) {
+        await setCache(cacheKey, result, MENU_CACHE_TTL);
+      }
+      return result;
+    };
+
+    return isOwner ? loadMenu() : singleFlight(cacheKey, loadMenu);
   },
 
   async addMenuItem(
