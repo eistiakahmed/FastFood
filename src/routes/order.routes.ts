@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { ROLES } from '../constants/roles';
 import { orderController } from '../controllers/order.controller';
+import { paymentController } from '../controllers/payment.controller';
 import { authenticate } from '../middlewares/auth';
 import { apiLimiter } from '../middlewares/rateLimit';
 import { requireRole } from '../middlewares/role';
@@ -11,6 +12,7 @@ import {
   placeOrderSchema,
   updateOrderStatusSchema,
 } from '../validators/order.schema';
+import { confirmPaymentSchema } from '../validators/paymentDelivery.schema';
 
 const router = Router();
 
@@ -29,6 +31,12 @@ router.patch(
   requireRole(ROLES.OWNER, ROLES.ADMIN, ROLES.CUSTOMER),
   validate(updateOrderStatusSchema),
   orderController.updateOrderStatus
+);
+router.post(
+  '/:id/payment',
+  requireRole(ROLES.CUSTOMER),
+  validate(confirmPaymentSchema),
+  paymentController.confirmPayment
 );
 
 export default router;

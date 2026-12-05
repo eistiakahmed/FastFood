@@ -4,10 +4,12 @@ import authRoutes from './auth.routes';
 import cartRoutes from './cart.routes';
 import categoryRoutes from './category.routes';
 import couponRoutes from './coupon.routes';
+import deliveryRoutes from './delivery.routes';
 import healthRoutes from './health.routes';
 import menuItemRoutes from './menuItem.routes';
 import orderRoutes from './order.routes';
 import restaurantRoutes from './restaurant.routes';
+import riderRoutes from './rider.routes';
 import userRoutes from './user.routes';
 
 const router = Router();
@@ -22,5 +24,7 @@ router.use('/menu-items', menuItemRoutes);
 router.use('/cart', cartRoutes);
 router.use('/orders', orderRoutes);
 router.use('/coupons', couponRoutes);
+router.use('/deliveries', deliveryRoutes);
+router.use('/riders', riderRoutes);
 
 export default router;
