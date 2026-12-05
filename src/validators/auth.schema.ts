@@ -1,5 +1,6 @@
 import { UserRole } from '@prisma/client';
 import { z } from 'zod';
+import { REGISTERABLE_ROLES } from '../constants/roles';
 
 const bdPhoneSchema = z
   .string()
@@ -18,7 +19,7 @@ export const registerSchema = {
     email: z.string().trim().email('Invalid email address').toLowerCase(),
     phone: bdPhoneSchema,
     password: passwordSchema,
-    role: z.nativeEnum(UserRole).default(UserRole.customer),
+    role: z.enum(REGISTERABLE_ROLES).default(UserRole.customer),
   }),
 };
 

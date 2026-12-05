@@ -1,6 +1,6 @@
 import request from 'supertest';
 import bcrypt from 'bcrypt';
-import { UserRole, UserStatus } from '@prisma/client';
+import { Prisma, UserRole, UserStatus } from '@prisma/client';
 
 process.env.NODE_ENV = 'test';
 process.env.DATABASE_URL = 'postgresql://foodnest:foodnest_pass@localhost:5433/foodnest';
@@ -83,7 +83,7 @@ describe('Phase 3: Auth, Users & Security Middlewares', () => {
     expect(mockRedisStore.size).toBe(1);
   });
 
-  test('POST /api/v1/auth/register rejects admin role with 403', async () => {
+  test('POST /api/v1/auth/register rejects admin role at the schema level with 400', async () => {
     const res = await request(app).post('/api/v1/auth/register').send({
       name: 'Fake Admin',
       email: 'admin2@example.com',
@@ -92,8 +92,57 @@ describe('Phase 3: Auth, Users & Security Middlewares', () => {
       role: 'admin',
     });
 
-    expect(res.status).toBe(403);
-    expect(res.body.message).toBe('This role cannot be registered');
+    expect(res.status).toBe(400);
+    expect(res.body.success).toBe(false);
+    expect(res.body.message).toBe('Validation error');
+    expect(res.body.errors[0].field).toBe('role');
+  });
+
+  test('POST /api/v1/auth/register maps a concurrent P2002 on email to 409', async () => {
+    mockRepo.findByEmail.mockResolvedValue(null);
+    mockRepo.findByPhone.mockResolvedValue(null);
+    mockRepo.createUser.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('Unique constraint failed on the fields: (`email`)', {
+        code: 'P2002',
+        clientVersion: '6.19.3',
+        meta: { target: ['email'] },
+      })
+    );
+
+    const res = await request(app).post('/api/v1/auth/register').send({
+      name: 'Rahim Uddin',
+      email: 'taken@example.com',
+      phone: '01712345681',
+      password: 'Strong@123',
+      role: 'customer',
+    });
+
+    expect(res.status).toBe(409);
+    expect(res.body.success).toBe(false);
+    expect(res.body.message).toBe('Email already registered');
+  });
+
+  test('POST /api/v1/auth/register maps a concurrent P2002 on phone to 409', async () => {
+    mockRepo.findByEmail.mockResolvedValue(null);
+    mockRepo.findByPhone.mockResolvedValue(null);
+    mockRepo.createUser.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('Unique constraint failed on the fields: (`phone`)', {
+        code: 'P2002',
+        clientVersion: '6.19.3',
+        meta: { target: ['phone'] },
+      })
+    );
+
+    const res = await request(app).post('/api/v1/auth/register').send({
+      name: 'Rahim Uddin',
+      email: 'rahim2@example.com',
+      phone: '01712345682',
+      password: 'Strong@123',
+      role: 'customer',
+    });
+
+    expect(res.status).toBe(409);
+    expect(res.body.message).toBe('Phone already registered');
   });
 
   test('POST /api/v1/auth/register validates phone and password', async () => {

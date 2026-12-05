@@ -23,9 +23,19 @@ import { checkRedisHealth } from '../../src/config/redis';
 const mockCheckDb = checkDatabaseHealth as jest.MockedFunction<typeof checkDatabaseHealth>;
 const mockCheckRedis = checkRedisHealth as jest.MockedFunction<typeof checkRedisHealth>;
 
+const BASE_TIME = 1_700_000_000_000;
+let now = BASE_TIME;
+let dateSpy: jest.SpyInstance;
+
 describe('Phase 1: Health & Error Handling', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    now += 60_000; // each test starts with any prior cache expired
+    dateSpy = jest.spyOn(Date, 'now').mockImplementation(() => now);
+  });
+
+  afterEach(() => {
+    dateSpy.mockRestore();
   });
 
   test('GET /health returns 200 when database and redis are up', async () => {
@@ -50,6 +60,28 @@ describe('Phase 1: Health & Error Handling', () => {
     expect(res.body.success).toBe(false);
     expect(res.body.data.status).toBe('degraded');
     expect(res.body.data.services).toEqual({ database: 'up', redis: 'down' });
+  });
+
+  test('caches dependency checks within the TTL and re-checks after expiry', async () => {
+    mockCheckDb.mockResolvedValue('up');
+    mockCheckRedis.mockResolvedValue('up');
+
+    await request(app).get('/health');
+    await request(app).get('/health');
+
+    expect(mockCheckDb).toHaveBeenCalledTimes(1);
+    expect(mockCheckRedis).toHaveBeenCalledTimes(1);
+
+    // Advance past the 5s TTL: dependencies are re-checked and state changes surface
+    now += 5001;
+    mockCheckDb.mockResolvedValue('down');
+    mockCheckRedis.mockResolvedValue('down');
+
+    const res = await request(app).get('/health');
+
+    expect(mockCheckDb).toHaveBeenCalledTimes(2);
+    expect(res.status).toBe(503);
+    expect(res.body.data.status).toBe('degraded');
   });
 
   test('Unknown route returns standardized 404 envelope', async () => {

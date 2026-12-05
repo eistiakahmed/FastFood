@@ -12,6 +12,11 @@ import { notFoundHandler, errorHandler } from './middlewares/errorHandler';
 
 const app = express();
 
+// Exactly one trusted proxy hop (nginx) — required for X-Forwarded-For to be
+// honored; without this express-rate-limit v8 throws ERR_ERL_UNEXPECTED_X_FORWARDED_FOR
+// behind the reverse proxy and all proxied requests 500.
+app.set('trust proxy', 1);
+
 app.use(
   helmet({
     contentSecurityPolicy: false,
@@ -35,8 +40,11 @@ if (env.NODE_ENV !== 'test') {
 }
 
 app.use('/health', healthRoutes);
-app.get('/api-docs.json', (_req, res) => res.status(200).json(openApiSpec));
-app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openApiSpec));
+// API docs are for development only — never expose the API surface in production
+if (env.NODE_ENV !== 'production') {
+  app.get('/api-docs.json', (_req, res) => res.status(200).json(openApiSpec));
+  app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openApiSpec));
+}
 app.use('/api/v1', routes);
 
 app.use(notFoundHandler);

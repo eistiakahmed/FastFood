@@ -1,5 +1,5 @@
 import bcrypt from 'bcrypt';
-import { UserRole, UserStatus } from '@prisma/client';
+import { Prisma, UserRole, UserStatus } from '@prisma/client';
 import { env } from '../config/env';
 import { redis } from '../config/redis';
 import { userRepository, type PublicUser } from '../repositories/user.repo';
@@ -51,13 +51,32 @@ export const authService = {
     }
 
     const passwordHash = await bcrypt.hash(input.password, env.BCRYPT_SALT_ROUNDS);
-    const user = await userRepository.createUser({
-      name: input.name,
-      email: input.email,
-      phone: input.phone,
-      passwordHash,
-      role: input.role,
-    });
+    let user;
+    try {
+      user = await userRepository.createUser({
+        name: input.name,
+        email: input.email,
+        phone: input.phone,
+        passwordHash,
+        role: input.role,
+      });
+    } catch (err) {
+      // The pre-checks above race with concurrent registrations; the unique
+      // constraint is the real guard — map the violation to a friendly 409.
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        const target = Array.isArray(err.meta?.target)
+          ? (err.meta.target as unknown[]).map(String)
+          : [];
+        if (target.includes('email')) {
+          throw new ApiError(409, 'Email already registered');
+        }
+        if (target.includes('phone')) {
+          throw new ApiError(409, 'Phone already registered');
+        }
+        throw new ApiError(409, 'Account already exists');
+      }
+      throw err;
+    }
 
     const tokens = await issueTokens(user);
     return {

@@ -4,14 +4,14 @@ import { RedisStore } from 'rate-limit-redis';
 import { env } from '../config/env';
 import { redis } from '../config/redis';
 
-function createLimiter(windowMs: number, max: number, prefix: string): RequestHandler {
+function createLimiter(windowMs: number, limit: number, prefix: string): RequestHandler {
   if (env.NODE_ENV === 'test') {
     return (_req, _res, next) => next();
   }
 
   return rateLimit({
     windowMs,
-    max,
+    limit,
     standardHeaders: true,
     legacyHeaders: false,
     message: { success: false, message: 'Too many requests, please try again later' },
