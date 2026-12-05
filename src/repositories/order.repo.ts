@@ -16,6 +16,13 @@ export interface PlaceOrderInput {
 export const orderRepository = {
   async placeOrderTransaction(input: PlaceOrderInput) {
     return prisma.$transaction(async (tx) => {
+      // Lock the cart row so concurrent placements of the same cart serialize:
+      // the loser re-reads the cart after the winner commits and sees it empty
+      // (400) instead of creating a duplicate order (double charge).
+      // (carts.id is TEXT — Prisma String ids are text columns, uuid() only
+      // generates the default value — so no ::uuid cast on the parameter.)
+      await tx.$queryRaw`SELECT id FROM carts WHERE id = ${input.cartId} FOR UPDATE`;
+
       const cart = await tx.cart.findFirst({
         where: { id: input.cartId, customerId: input.customerId },
         include: {

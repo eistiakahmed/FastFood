@@ -1,16 +1,29 @@
 import type http from 'http';
 import { Server, type Socket } from 'socket.io';
+import { createAdapter } from '@socket.io/redis-adapter';
+import Redis from 'ioredis';
 import { UserRole, UserStatus } from '@prisma/client';
 import { env } from '../config/env';
 import { logger } from '../config/logger';
+import { deliveryRepository } from '../repositories/delivery.repo';
 import { userRepository } from '../repositories/user.repo';
 import { verifyAccessToken } from '../utils/jwt';
 
+// Horizontal scaling: socket rooms fan out across ALL API replicas through the
+// Redis adapter (nginx `ip_hash` provides the sticky sessions socket.io's
+// long-polling fallback needs — see infra/nginx/nginx.conf).
 let io: Server | null = null;
+let adapterPub: Redis | null = null;
+let adapterSub: Redis | null = null;
 
 interface SocketUser {
   id: string;
   role: UserRole;
+}
+
+interface LocationGuard {
+  customerId: string;
+  checkedAt: number;
 }
 
 function extractToken(socket: Socket): string | null {
@@ -36,6 +49,16 @@ export function initSocketServer(httpServer: http.Server): Server {
       credentials: true,
     },
   });
+
+  // Bypassed under test so unit socket tests stay Redis-free (mirrors the
+  // rate-limit middleware's test bypass).
+  if (env.NODE_ENV !== 'test') {
+    adapterPub = new Redis(env.REDIS_URL);
+    adapterSub = adapterPub.duplicate();
+    adapterPub.on('error', (err: Error) => logger.warn('Redis pub error', { message: err.message }));
+    adapterSub.on('error', (err: Error) => logger.warn('Redis sub error', { message: err.message }));
+    io.adapter(createAdapter(adapterPub, adapterSub));
+  }
 
   io.use(async (socket, next) => {
     try {
@@ -78,12 +101,11 @@ export function initSocketServer(httpServer: http.Server): Server {
         ) {
           return;
         }
-        io?.to(`user:${payload.customerId}`).emit('rider:location', {
-          riderId: user.id,
+        void relayRiderLocation(socket, user.id, {
+          customerId: payload.customerId,
           lat: payload.lat,
           lng: payload.lng,
-          updatedAt: new Date().toISOString(),
-        });
+        }).catch(() => undefined);
       }
     );
 
@@ -93,7 +115,57 @@ export function initSocketServer(httpServer: http.Server): Server {
   return io;
 }
 
+async function relayRiderLocation(
+  socket: Socket,
+  riderId: string,
+  payload: { customerId: string; lat: number; lng: number }
+): Promise<void> {
+  // Location streams are high-frequency; relaying at most every 2s is plenty
+  // and keeps the assignment check from being a per-message DB hit.
+  const now = Date.now();
+  const lastEmit = (socket.data.lastLocationEmit as number | undefined) ?? 0;
+  if (now - lastEmit < 2000) return;
+  socket.data.lastLocationEmit = now;
+
+  // Authorization: a rider may only stream coordinates to a customer whose
+  // order they are ACTIVELY assigned to (delivery lookup, cached 5s per socket).
+  const guard = socket.data.locationGuard as LocationGuard | undefined;
+  let allowedCustomerId: string | null =
+    guard && guard.customerId === payload.customerId && now - guard.checkedAt < 5000
+      ? guard.customerId
+      : null;
+
+  if (!allowedCustomerId) {
+    const active = await deliveryRepository.findActiveForRider(riderId);
+    const customerId = active?.order.customerId ?? null;
+    if (customerId) {
+      socket.data.locationGuard = { customerId, checkedAt: now };
+    }
+    allowedCustomerId = customerId;
+  }
+
+  if (allowedCustomerId !== payload.customerId) {
+    logger.warn('rider:location rejected: rider not assigned to this customer', {
+      riderId,
+      customerId: payload.customerId,
+    });
+    return;
+  }
+
+  io?.to(`user:${payload.customerId}`).emit('rider:location', {
+    riderId,
+    lat: payload.lat,
+    lng: payload.lng,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
 export async function closeSocketServer(): Promise<void> {
+  if (adapterPub || adapterSub) {
+    await Promise.allSettled([adapterPub?.quit(), adapterSub?.quit()]);
+    adapterPub = null;
+    adapterSub = null;
+  }
   if (!io) return;
   await new Promise<void>((resolve) => {
     io!.close(() => resolve());

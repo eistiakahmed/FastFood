@@ -29,6 +29,17 @@ export const deliveryRepository = {
   async acceptOrderTransaction(orderId: string, riderId: string) {
     try {
       return await prisma.$transaction(async (tx) => {
+        // CAS claim of the rider's availability INSIDE the transaction: a rider
+        // accepting two orders concurrently gets exactly one delivery; the loser
+        // rolls back (availability restored) if the order checks below fail.
+        const claimed = await tx.riderProfile.updateMany({
+          where: { userId: riderId, isAvailable: true },
+          data: { isAvailable: false },
+        });
+        if (claimed.count === 0) {
+          throw new ApiError(409, 'Rider must be available to accept a delivery');
+        }
+
         const order = await tx.order.findUnique({
           where: { id: orderId },
           select: { id: true, status: true },
@@ -40,20 +51,13 @@ export const deliveryRepository = {
           throw new ApiError(409, 'Order is not ready for pickup');
         }
 
-        const delivery = await tx.delivery.create({
+        return await tx.delivery.create({
           data: {
             orderId,
             riderId,
             status: DeliveryStatus.assigned,
           },
         });
-
-        await tx.riderProfile.updateMany({
-          where: { userId: riderId },
-          data: { isAvailable: false },
-        });
-
-        return delivery;
       });
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
@@ -61,6 +65,16 @@ export const deliveryRepository = {
       }
       throw err;
     }
+  },
+
+  async findActiveForRider(riderId: string) {
+    return prisma.delivery.findFirst({
+      where: {
+        riderId,
+        status: { in: [DeliveryStatus.assigned, DeliveryStatus.picked_up] },
+      },
+      select: { order: { select: { customerId: true } } },
+    });
   },
 
   async findById(id: string) {

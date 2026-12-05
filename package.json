@@ -11,6 +11,7 @@
     "lint": "eslint src tests",
     "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.ts\"",
     "test": "jest --runInBand",
+    "test:integration": "NODE_ENV=test jest --runInBand --config jest.integration.config.js",
     "infra:up": "docker compose -f infra/docker/docker-compose.yml up -d",
     "infra:down": "docker compose -f infra/docker/docker-compose.yml down",
     "prisma:generate": "prisma generate",
@@ -24,6 +25,7 @@
   "dependencies": {
     "@foodnest/shared": "workspace:*",
     "@prisma/client": "^6.6.0",
+    "@socket.io/redis-adapter": "^8.3.0",
     "bcrypt": "^6.0.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",

@@ -20,4 +20,25 @@ export const paymentRepository = {
       },
     });
   },
+
+  /**
+   * Atomic claim of a pending payment for processing: sets transactionId as a
+   * mutex so concurrent confirms cannot both charge the gateway.
+   * Returns the number of rows claimed (0 = someone else owns it / already settled).
+   */
+  async claimForProcessing(orderId: string, claimId: string): Promise<number> {
+    const result = await prisma.payment.updateMany({
+      where: { orderId, status: PaymentStatus.pending, transactionId: null },
+      data: { transactionId: claimId },
+    });
+    return result.count;
+  },
+
+  async finalizePaid(orderId: string, claimId: string, transactionId: string): Promise<number> {
+    const result = await prisma.payment.updateMany({
+      where: { orderId, status: PaymentStatus.pending, transactionId: claimId },
+      data: { status: PaymentStatus.paid, transactionId },
+    });
+    return result.count;
+  },
 };

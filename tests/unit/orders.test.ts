@@ -99,6 +99,7 @@ describe('Phase 6: Orders, Pricing & Coupons', () => {
       discount: new Prisma.Decimal(140),
       total: new Prisma.Decimal(610),
       placedAt: new Date(),
+      updatedAt: new Date(),
       restaurant: { id: 'rest-1', name: 'Kacchi Bhai', ownerId: 'owner-1' },
       items: [
         {
@@ -171,6 +172,7 @@ describe('Phase 6: Orders, Pricing & Coupons', () => {
       discount: new Prisma.Decimal(0),
       total: new Prisma.Decimal(550),
       placedAt: new Date(),
+      updatedAt: new Date(),
       restaurant: { id: 'rest-1', name: 'Kacchi Bhai', ownerId: 'owner-1' },
       address: {} as never,
       items: [],
@@ -204,6 +206,7 @@ describe('Phase 6: Orders, Pricing & Coupons', () => {
       discount: new Prisma.Decimal(0),
       total: new Prisma.Decimal(550),
       placedAt: new Date(),
+      updatedAt: new Date(),
       restaurant: { id: 'rest-1', name: 'Kacchi Bhai', ownerId: 'owner-1' },
       address: {} as never,
       items: [],

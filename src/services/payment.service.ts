@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { OrderStatus, PaymentMethod, PaymentStatus } from '@prisma/client';
 import { paymentRepository } from '../repositories/payment.repo';
 import { ApiError } from '../utils/ApiError';
@@ -32,11 +33,25 @@ export const paymentService = {
       return payment;
     }
 
+    // Claim the payment BEFORE charging: the claim (stored as transactionId)
+    // is an atomic mutex, so concurrent confirms cannot double-charge. For a
+    // real gateway, pass the same id as the gateway idempotency key.
+    const claimId = transactionId ?? `claim_${randomUUID()}`;
+    const claimed = await paymentRepository.claimForProcessing(orderId, claimId);
+    if (claimed === 0) {
+      const current = await paymentRepository.findByOrderIdWithOrder(orderId);
+      if (current && current.status === PaymentStatus.paid) {
+        // Completed by a concurrent request while we raced — idempotent success
+        return current;
+      }
+      throw new ApiError(409, 'Payment is already being processed');
+    }
+
     const result = await adapter.confirmCharge({
       orderId,
       amount: Number(payment.amount),
       method: payment.method,
-      transactionId,
+      transactionId: claimId,
     });
 
     if (!result.paid) {
@@ -44,6 +59,11 @@ export const paymentService = {
       throw new ApiError(402, 'Payment failed');
     }
 
-    return paymentRepository.updateStatus(orderId, PaymentStatus.paid, result.transactionId);
+    await paymentRepository.finalizePaid(orderId, claimId, result.transactionId);
+    const finalPayment = await paymentRepository.findByOrderIdWithOrder(orderId);
+    if (!finalPayment) {
+      throw new ApiError(404, 'Order payment not found');
+    }
+    return finalPayment;
   },
 };

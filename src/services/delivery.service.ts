@@ -1,6 +1,5 @@
 import { DeliveryStatus, OrderStatus } from '@prisma/client';
 import { deliveryRepository } from '../repositories/delivery.repo';
-import { riderRepository } from '../repositories/rider.repo';
 import { emitDeliveryStatus, emitOrderStatus } from '../sockets/order.socket';
 import { ApiError } from '../utils/ApiError';
 
@@ -21,11 +20,8 @@ export const deliveryService = {
   },
 
   async acceptOrder(orderId: string, riderId: string) {
-    const profile = await riderRepository.findByUserId(riderId);
-    if (!profile || !profile.isAvailable) {
-      throw new ApiError(409, 'Rider must be available to accept a delivery');
-    }
-
+    // Availability is enforced by a CAS claim inside the transaction — an
+    // outside-the-tx check would race with a concurrent accept.
     return deliveryRepository.acceptOrderTransaction(orderId, riderId);
   },
 
