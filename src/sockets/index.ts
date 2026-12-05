@@ -6,6 +6,7 @@ import { UserRole, UserStatus } from '@prisma/client';
 import { env } from '../config/env';
 import { logger } from '../config/logger';
 import { deliveryRepository } from '../repositories/delivery.repo';
+import { riderRepository } from '../repositories/rider.repo';
 import { userRepository } from '../repositories/user.repo';
 import { verifyAccessToken } from '../utils/jwt';
 
@@ -48,6 +49,11 @@ export function initSocketServer(httpServer: http.Server): Server {
       origin: env.CORS_ORIGIN.split(',').map((o) => o.trim()),
       credentials: true,
     },
+    connectionStateRecovery: {
+      maxDisconnectionDuration: 2 * 60 * 1000,
+      // Re-run JWT + blocked-user check on recovery so blocked users cannot resume
+      skipMiddlewares: false,
+    },
   });
 
   // Bypassed under test so unit socket tests stay Redis-free (mirrors the
@@ -82,12 +88,22 @@ export function initSocketServer(httpServer: http.Server): Server {
 
   io.on('connection', (socket) => {
     const user = socket.data.user as SocketUser;
-    socket.join(`user:${user.id}`);
 
-    if (user.role === UserRole.owner) {
-      socket.join(`owner:${user.id}`);
-    } else if (user.role === UserRole.rider) {
-      socket.join('riders:online');
+    if (!socket.recovered) {
+      socket.join(`user:${user.id}`);
+
+      if (user.role === UserRole.owner) {
+        socket.join(`owner:${user.id}`);
+      } else if (user.role === UserRole.rider) {
+        void riderRepository
+          .findByUserId(user.id)
+          .then((profile) => {
+            if (profile?.isAvailable) {
+              socket.join('riders:online');
+            }
+          })
+          .catch(() => undefined);
+      }
     }
 
     socket.on(

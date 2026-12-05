@@ -1,4 +1,5 @@
 import { riderRepository } from '../repositories/rider.repo';
+import { getIO } from '../sockets';
 
 export const riderService = {
   async updateAvailability(
@@ -10,6 +11,19 @@ export const riderService = {
       currentLng?: number;
     }
   ) {
-    return riderRepository.updateProfile(userId, input);
+    const profile = await riderRepository.updateProfile(userId, input);
+
+    if (input.isAvailable !== undefined) {
+      const io = getIO();
+      if (io) {
+        if (input.isAvailable) {
+          io.in(`user:${userId}`).socketsJoin('riders:online');
+        } else {
+          io.in(`user:${userId}`).socketsLeave('riders:online');
+        }
+      }
+    }
+
+    return profile;
   },
 };

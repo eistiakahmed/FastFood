@@ -15,6 +15,12 @@ jest.mock('../../src/repositories/user.repo', () => ({
   },
 }));
 
+jest.mock('../../src/repositories/rider.repo', () => ({
+  riderRepository: {
+    findByUserId: jest.fn(async () => ({ isAvailable: true })),
+  },
+}));
+
 import { closeSocketServer, initSocketServer } from '../../src/sockets';
 import { emitDeliveryAvailable, emitOrderNew, emitOrderStatus } from '../../src/sockets/order.socket';
 import { signAccessToken } from '../../src/utils/jwt';
