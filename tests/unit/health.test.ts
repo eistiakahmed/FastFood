@@ -46,6 +46,7 @@ describe('Phase 1: Health & Error Handling', () => {
     const res = await request(app).get('/health');
 
     expect(res.status).toBe(200);
+    expect(res.headers['x-request-id']).toBeDefined();
     expect(res.body.success).toBe(true);
     expect(res.body.data.status).toBe('ok');
     expect(res.body.data.services).toEqual({ database: 'up', redis: 'up' });

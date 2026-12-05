@@ -20,7 +20,9 @@ export async function getCache<T>(key: string): Promise<T | null> {
 export async function setCache(key: string, value: unknown, ttlSeconds: number): Promise<void> {
   try {
     if (!(await ensureRedisConnected())) return;
-    await redis.set(key, JSON.stringify(value), 'EX', ttlSeconds);
+    // Add up to 10% random jitter to prevent simultaneous cache-stampede expirations
+    const jitter = ttlSeconds >= 10 ? Math.floor(Math.random() * Math.max(1, Math.floor(ttlSeconds * 0.1))) : 0;
+    await redis.set(key, JSON.stringify(value), 'EX', ttlSeconds + jitter);
   } catch (err) {
     logger.warn('Redis setCache failed', { key, message: (err as Error).message });
   }

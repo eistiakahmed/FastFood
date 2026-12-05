@@ -5,7 +5,9 @@ import { asyncHandler } from '../utils/asyncHandler';
 
 export const orderController = {
   placeOrder: asyncHandler(async (req: Request, res: Response) => {
-    const data = await orderService.placeOrder(req.user!.id, req.body);
+    const rawKey = req.header('idempotency-key')?.trim();
+    const idempotencyKey = rawKey && rawKey.length > 0 && rawKey.length <= 100 ? rawKey : undefined;
+    const data = await orderService.placeOrder(req.user!.id, req.body, idempotencyKey);
     return res.status(201).json({
       success: true,
       message: 'Order placed successfully',

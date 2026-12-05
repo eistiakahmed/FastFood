@@ -62,6 +62,7 @@ export function errorHandler(
   }
 
   logger.error('Unhandled error', {
+    requestId: req.requestId,
     method: req.method,
     url: req.originalUrl,
     message: err.message,

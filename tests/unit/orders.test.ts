@@ -7,9 +7,24 @@ process.env.REDIS_URL = 'redis://localhost:6380';
 process.env.JWT_ACCESS_SECRET = 'test_access_secret_min_16';
 process.env.JWT_REFRESH_SECRET = 'test_refresh_secret_min_16';
 
+const mockIdempStore = new Map<string, string>();
+
 jest.mock('../../src/config/redis', () => ({
   ensureRedisConnected: jest.fn(async () => true),
-  redis: { status: 'ready', connect: jest.fn() },
+  redis: {
+    status: 'ready',
+    connect: jest.fn(),
+    get: jest.fn(async (key: string) => mockIdempStore.get(key) ?? null),
+    set: jest.fn(async (key: string, val: string, ...args: unknown[]) => {
+      if (args.includes('NX') && mockIdempStore.has(key)) return null;
+      mockIdempStore.set(key, val);
+      return 'OK';
+    }),
+    del: jest.fn(async (key: string) => {
+      mockIdempStore.delete(key);
+      return 1;
+    }),
+  },
   checkRedisHealth: jest.fn(async () => 'up'),
   disconnectRedis: jest.fn(),
 }));
@@ -66,6 +81,7 @@ const ORDER_ID = '33333333-3333-4333-8333-333333333333';
 describe('Phase 6: Orders, Pricing & Coupons', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockIdempStore.clear();
   });
 
   test('Order state machine enforces transitions and roles', () => {
@@ -281,5 +297,67 @@ describe('Phase 6: Orders, Pricing & Coupons', () => {
     expect(res.status).toBe(200);
     expect(res.body.data.discount).toBe(140);
     expect(res.body.data.total).toBe(610);
+  });
+
+  test('POST /api/v1/orders replays cached response for duplicate Idempotency-Key', async () => {
+    const token = signAccessToken('cust-1', UserRole.customer);
+    mockUserRepo.findAuthStateById.mockResolvedValue({
+      id: 'cust-1',
+      role: UserRole.customer,
+      status: UserStatus.active,
+    });
+    mockOrderRepo.placeOrderTransaction.mockResolvedValue({
+      id: ORDER_ID,
+      customerId: 'cust-1',
+      restaurantId: 'rest-1',
+      addressId: ADDR_ID,
+      couponId: null,
+      status: OrderStatus.PLACED,
+      subtotal: new Prisma.Decimal(500),
+      deliveryFee: new Prisma.Decimal(50),
+      discount: new Prisma.Decimal(0),
+      total: new Prisma.Decimal(550),
+      placedAt: new Date(),
+      updatedAt: new Date(),
+      restaurant: { id: 'rest-1', name: 'Kacchi Bhai', ownerId: 'owner-1' },
+      items: [],
+      payment: { method: PaymentMethod.cod, status: PaymentStatus.pending },
+    });
+
+    const first = await request(app)
+      .post('/api/v1/orders')
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', 'idem-key-123')
+      .send({ cartId: CART_ID, addressId: ADDR_ID, paymentMethod: 'cod' });
+    expect(first.status).toBe(201);
+    expect(mockOrderRepo.placeOrderTransaction).toHaveBeenCalledTimes(1);
+
+    const replay = await request(app)
+      .post('/api/v1/orders')
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', 'idem-key-123')
+      .send({ cartId: CART_ID, addressId: ADDR_ID, paymentMethod: 'cod' });
+    expect(replay.status).toBe(201);
+    expect(replay.body.data.orderId).toBe(ORDER_ID);
+    expect(mockOrderRepo.placeOrderTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  test('POST /api/v1/orders returns 409 when Idempotency-Key is in progress', async () => {
+    const token = signAccessToken('cust-1', UserRole.customer);
+    mockUserRepo.findAuthStateById.mockResolvedValue({
+      id: 'cust-1',
+      role: UserRole.customer,
+      status: UserStatus.active,
+    });
+    mockIdempStore.set('idemp:order:cust-1:in-flight-key', JSON.stringify({ state: 'in_progress' }));
+
+    const res = await request(app)
+      .post('/api/v1/orders')
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', 'in-flight-key')
+      .send({ cartId: CART_ID, addressId: ADDR_ID, paymentMethod: 'cod' });
+
+    expect(res.status).toBe(409);
+    expect(res.body.message).toBe('Order request already in progress');
   });
 });

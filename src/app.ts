@@ -9,6 +9,7 @@ import { openApiSpec } from './config/swagger';
 import routes from './routes';
 import healthRoutes from './routes/health.routes';
 import { notFoundHandler, errorHandler } from './middlewares/errorHandler';
+import { requestIdMiddleware } from './middlewares/requestId';
 
 const app = express();
 
@@ -16,6 +17,7 @@ const app = express();
 // honored; without this express-rate-limit v8 throws ERR_ERL_UNEXPECTED_X_FORWARDED_FOR
 // behind the reverse proxy and all proxied requests 500.
 app.set('trust proxy', 1);
+app.use(requestIdMiddleware);
 
 app.use(
   helmet({
