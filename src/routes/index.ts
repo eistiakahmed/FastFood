@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import addressRoutes from './address.routes';
+import adminRoutes from './admin.routes';
 import authRoutes from './auth.routes';
 import cartRoutes from './cart.routes';
 import categoryRoutes from './category.routes';
@@ -26,5 +27,6 @@ router.use('/orders', orderRoutes);
 router.use('/coupons', couponRoutes);
 router.use('/deliveries', deliveryRoutes);
 router.use('/riders', riderRoutes);
+router.use('/admin', adminRoutes);
 
 export default router;
