@@ -11,6 +11,15 @@ export const paymentRepository = {
     });
   },
 
+  async findByTransactionId(transactionId: string) {
+    return prisma.payment.findFirst({
+      where: { transactionId },
+      include: {
+        order: { select: { id: true, customerId: true, status: true } },
+      },
+    });
+  },
+
   async updateStatus(orderId: string, status: PaymentStatus, transactionId?: string) {
     return prisma.payment.update({
       where: { orderId },

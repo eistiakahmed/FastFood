@@ -193,7 +193,10 @@ export const openApiSpec = {
       patch: { tags: ['Orders'], summary: 'Transition order status', parameters: [idParam], responses: ok('Status updated') },
     },
     '/orders/{id}/payment': {
-      post: { tags: ['Payments'], summary: 'Confirm online payment (idempotent)', parameters: [idParam], responses: ok('Payment confirmed') },
+      post: { tags: ['Payments'], summary: 'Initiate/confirm online payment (bKash or card)', parameters: [idParam], responses: ok('Payment initiated or confirmed') },
+    },
+    '/payments/bkash/callback': {
+      get: { tags: ['Payments'], summary: 'bKash Tokenized Checkout callback (server-side execute & verify)', security: [], responses: ok('bKash payment verified') },
     },
     '/orders/{id}/reviews': {
       post: { tags: ['Reviews'], summary: 'Review delivered order', parameters: [idParam], requestBody: jsonBody('CreateReviewRequest'), responses: created('Review submitted') },

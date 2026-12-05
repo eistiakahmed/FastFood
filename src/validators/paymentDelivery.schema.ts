@@ -10,6 +10,13 @@ export const confirmPaymentSchema = {
   }),
 };
 
+export const bkashCallbackSchema = {
+  query: z.object({
+    paymentID: z.string().trim().min(4, 'paymentID is required'),
+    status: z.enum(['success', 'failure', 'cancel']),
+  }),
+};
+
 export const availableDeliveriesSchema = {
   query: z.object({
     page: z.coerce.number().int().min(1).default(1),

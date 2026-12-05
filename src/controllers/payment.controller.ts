@@ -11,7 +11,20 @@ export const paymentController = {
     );
     return res.status(200).json({
       success: true,
-      message: 'Payment confirmed',
+      message: 'Payment initiated or confirmed',
+      data,
+    });
+  }),
+
+  bkashCallback: asyncHandler(async (req: Request, res: Response) => {
+    const { paymentID, status } = req.query as {
+      paymentID: string;
+      status: 'success' | 'failure' | 'cancel';
+    };
+    const data = await paymentService.handleBkashCallback(paymentID, status);
+    return res.status(200).json({
+      success: true,
+      message: 'bKash payment verified',
       data,
     });
   }),
