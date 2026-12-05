@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import { MulterError } from 'multer';
 import { ZodError } from 'zod';
 import { Prisma } from '@prisma/client';
 import { ApiError, type FieldError } from '../utils/ApiError';
@@ -34,6 +35,14 @@ export function errorHandler(
       message: err.message,
       ...(err.errors.length > 0 ? { errors: err.errors } : {}),
     });
+    return;
+  }
+
+  if (err instanceof MulterError) {
+    const statusCode = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+    const message =
+      err.code === 'LIMIT_FILE_SIZE' ? 'File size exceeds 5MB limit' : err.message;
+    res.status(statusCode).json({ success: false, message });
     return;
   }
 

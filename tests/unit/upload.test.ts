@@ -93,4 +93,22 @@ describe('Uploads (Multer + Cloudinary)', () => {
     expect(res.status).toBe(201);
     expect(res.body.data.url).toContain('cloudinary.com');
   });
+
+  test('POST /api/v1/uploads returns 413 when file exceeds 5MB', async () => {
+    const token = signAccessToken('owner-1', UserRole.owner);
+    mockUserRepo.findAuthStateById.mockResolvedValue({
+      id: 'owner-1',
+      role: UserRole.owner,
+      status: UserStatus.active,
+    });
+
+    const oversized = Buffer.alloc(5 * 1024 * 1024 + 1);
+    const res = await request(app)
+      .post('/api/v1/uploads')
+      .set('Authorization', `Bearer ${token}`)
+      .attach('image', oversized, { filename: 'huge.png', contentType: 'image/png' });
+
+    expect(res.status).toBe(413);
+    expect(res.body.message).toBe('File size exceeds 5MB limit');
+  });
 });
