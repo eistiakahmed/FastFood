@@ -7,6 +7,9 @@ logs/
 .DS_Store
 dist/
 packages/*/dist/
+.next/
+next-env.d.ts
+*.tsbuildinfo
 .commandcode/
 .github/
 .superpowers/

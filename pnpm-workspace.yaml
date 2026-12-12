@@ -1,5 +1,6 @@
 packages:
   - "packages/*"
+  - "apps/*"
 
 overrides:
   # Keep every package on express@4 types (runtime is express@4; v5 types

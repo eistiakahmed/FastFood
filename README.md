@@ -98,6 +98,22 @@ Runs `postgres`, `redis`, one-shot `migrate`, `api-1`, `api-2`, and `nginx` (on 
 | `pnpm prisma:generate` | Generate Prisma Client |
 | `pnpm prisma:migrate` | Run Prisma migrations |
 | `pnpm prisma:seed` | Run idempotent database seed |
+| `pnpm web:dev` | Start the Next.js web app on http://localhost:3000 |
+| `pnpm web:build` / `web:test` / `web:typecheck` / `web:lint` | Build, test, typecheck and lint `apps/web` |
+
+---
+
+## Web App (`apps/web`)
+
+Next.js 16 (App Router) + TypeScript + Tailwind. Features live in `src/features/<name>` and are
+imported only through their `index.ts`. Auth uses an httpOnly refresh cookie via `/api/auth/*`;
+the access token stays in memory.
+
+```bash
+cp apps/web/.env.example apps/web/.env.local   # NEXT_PUBLIC_API_URL, NEXT_PUBLIC_SOCKET_URL
+pnpm infra:up && pnpm dev                       # backend on :5000
+pnpm web:dev                                    # web on :3000 (matches backend CORS_ORIGIN)
+```
 
 ---
 

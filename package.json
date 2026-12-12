@@ -18,7 +18,12 @@
     "infra:app:down": "docker compose -p fastfood --env-file .env -f infra/docker/docker-compose.yml --profile app down",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
-    "prisma:seed": "prisma db seed"
+    "prisma:seed": "prisma db seed",
+    "web:dev": "pnpm --filter @foodnest/web dev",
+    "web:build": "pnpm --filter @foodnest/web build",
+    "web:test": "pnpm --filter @foodnest/web test",
+    "web:typecheck": "pnpm --filter @foodnest/web typecheck",
+    "web:lint": "pnpm --filter @foodnest/web lint"
   },
   "prisma": {
     "schema": "prisma/schema",
